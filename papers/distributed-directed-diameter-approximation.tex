@@ -1,0 +1,2727 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,booktabs,microtype}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta}
+\definecolor{pathteal}{RGB}{12,105,119}
+\definecolor{pathrust}{RGB}{163,72,18}
+\tikzset{
+  diameter sketch/.style={x=1cm,y=1cm,font=\small,>=Stealth},
+  port dot/.style={circle,draw=black!85,fill=white,inner sep=0pt,minimum size=5pt},
+  path arrow/.style={->,line width=1.3pt,shorten >=2.5pt,shorten <=2.5pt},
+  unit arrow/.style={->,line width=.55pt,shorten >=2.5pt,shorten <=2.5pt}
+}
+\usepackage[hidelinks]{hyperref}
+\DeclareMathSizes{10.95}{10.95}{8}{8}
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}{Lemma}
+\newcommand{\soft}{\widetilde O}
+\newcommand{\Tkssp}{T_{\mathrm{kSSP}}}
+\newcommand{\eps}{\varepsilon}
+\newcommand{\rev}{\mathrm{rev}}
+\newcommand{\ecc}{\operatorname{ecc}}
+\newcommand{\ceil}[1]{\left\lceil #1\right\rceil}
+\newcommand{\floor}[1]{\left\lfloor #1\right\rfloor}
+\newcommand{\IN}{\mathsf{in}}
+\newcommand{\OUT}{\mathsf{out}}
+\newcommand{\ind}{\chi}
+\newcommand{\Tr}{\mathcal I}
+\newcommand{\Sq}{\mathcal S}
+\newcommand{\Fq}{\mathcal F}
+\setlength{\emergencystretch}{2em}
+\raggedbottom
+\title{Distributed Directed Diameter Approximation}
+\author{Bertie Ancona\thanks{The author directed GPT-6.3 Astra in
+developing the algorithms and lower-bound constructions, checking
+proofs, and drafting the manuscript.}}
+\date{}
+\hypersetup{
+  pdftitle={Distributed Directed Diameter Approximation},
+  pdfauthor={Bertie Ancona}
+}
+\begin{document}
+\maketitle
+\vspace{-2em}
+
+\begin{abstract}
+We conditionally determine the randomized round complexity of
+approximating unweighted directed diameter in CONGEST up to
+subpolynomial factors for every fixed approximation ratio.
+
+Assuming that exact shortest paths from \(k\) sources can be computed
+in \(\soft(\sqrt{nk}+D)\) rounds, we give a \(5/3\)-approximation
+in \(\soft(n^{3/5}+D)\) rounds and a \(7/4\)-approximation in
+\(\soft(n^{4/7}+D)\) rounds, where \(D\) is the communication
+diameter. The first algorithm also achieves a
+\((3/2+\eps)\)-approximation with rounding down.
+
+We prove matching unconditional lower bounds via reductions from
+Tribes. For every fixed \(\eps>0\), a \((7/4-\eps)\)-approximation
+requires \(n^{3/5-o(1)}\) rounds and a \((2-\eps)\)-approximation
+requires \(\widetilde\Omega(n^{4/7})\) rounds, even on strongly
+connected graphs with \(D=O(\log n)\).
+\end{abstract}
+
+\section{Introduction}\label{sec:intro}
+
+In a directed network, a message can travel between two processors
+in a few rounds even when a shortest directed path between them
+visits every vertex. Consider the path \(v_0\to\cdots\to v_{n-1}\)
+with a return arc \(v_i\to v_0\) for every \(i>0\).
+The graph is strongly connected and its undirected diameter is
+at most two, yet \(d(v_0,v_{n-1})=n-1\). How many rounds does it
+take to estimate the longest directed distance when processors
+can communicate in both directions along every link?
+
+\paragraph{Model and approximation guarantee.}
+Let \(G\) be an unweighted digraph with vertex set \(V\)
+of size \(n\).
+Write \(d(u,v)\) for the length of a shortest directed path from
+\(u\) to \(v\), with \(d(u,v)=+\infty\) if no such path exists.
+We distinguish the directed diameter
+\[
+                      \Delta=\max_{u,v\in V}d(u,v)
+\]
+from the hop diameter \(D\) of the connected undirected network
+obtained by forgetting arc orientations. In each synchronous
+CONGEST round, each link carries \(O(\log n)\) bits in each
+direction. Vertices have distinct \(O(\log n)\)-bit identifiers
+and initially know their incident arcs. Local computation and
+memory are unrestricted.
+
+At stretch \(\rho\ge1\), every vertex must output the same
+estimate \(X\) satisfying
+\begin{equation}\label{eq:stretch}
+                      \Delta/\rho\le X\le\Delta .
+\end{equation}
+If any ordered pair is unreachable, the required output is
+\(+\infty\). Our algorithms detect this case, and our lower bounds
+hold even on strongly connected inputs. We also consider the
+\emph{floor guarantee}, which relaxes the lower inequality to
+\(X\ge\floor{\Delta/\rho}\) when \(\Delta\) is finite.
+
+We write \(\soft\) to suppress polylogarithmic factors in \(n\).
+An event holds \emph{with high probability} if its probability is
+at least \(1-n^{-c}\) for any prescribed constant \(c>0\).
+
+\paragraph{Shortest-path hypothesis.}
+Our only algorithmic assumption is the following. On every
+strongly connected unweighted digraph with \(N\) vertices,
+communication diameter \(D'\) and \(k\) designated sources,
+an exact \(k\)-source shortest-path (\(k\)-SSP) algorithm
+gives every vertex its distance from each source in
+\[
+                         \soft(\sqrt{Nk}+D')
+\]
+CONGEST rounds with high probability. We use this algorithm on
+the input, its reversal and auxiliary graphs simulated in the
+input network.
+
+The dependence on \(k\) matches, up to logarithmic factors, the
+\(\Omega(\sqrt{Nk}/\log N+D')\) lower bound of Manoharan and
+Ramachandran for directed unweighted \(k\)-SSP~\cite[Theorem~5.A
+of the full version]{MRDSO}. Their bound concerns general directed
+inputs. Section~\ref{sec:completion} shows how to solve that
+problem using a strongly connected graph of linear size.
+
+\subsection{The stretch tradeoff}
+
+To keep track of the dependence on \(D\), let \(R_\rho(n,H)\)
+denote the randomized round complexity of~\eqref{eq:stretch}
+on \(n\)-vertex inputs with \(D\le H\). We require success
+probability at least \(2/3\) on each input. The cap \(H\)
+places no restriction on the directed diameter.
+
+\begin{theorem}[Stretch tradeoff]\label{thm:tradeoff}
+Fix \(\rho\ge1\) and let \(B_\rho,U_\rho\) be the functions in
+Table~\ref{tab:tradeoff}. There is an absolute constant \(C\) such
+that for all sufficiently large \(n\) and \(C\log(2n)\le H\le n-1\),
+\[
+ \begin{aligned}
+ R_\rho(n,H)&=\Omega_\rho\bigl(B_\rho(n)+H\bigr)
+                    &&\text{unconditionally},\\
+ R_\rho(n,H)&=\soft_\rho\bigl(U_\rho(n)+H\bigr)
+                    &&\text{under the shortest-path hypothesis}.
+ \end{aligned}
+\]
+The lower bound allows public randomness. The algorithms run
+in \(\soft_\rho(U_\rho(n)+D)\) rounds with high probability
+on every input, including those with \(D<C\log(2n)\).
+The bounds also hold under a promise of strong connectivity.
+\end{theorem}
+
+\begin{table}[ht]
+\centering
+\renewcommand{\arraystretch}{1.22}
+\begin{tabular}{@{}llll@{}}
+\toprule
+Stretch \(\rho\) & Upper \(U_\rho(n)\) & Lower \(B_\rho(n)\) & Source of lower bound\\
+\midrule
+\(1\le\rho<5/3\) & \(n\) & \(n/\log n\) & \cite[Thm.~4]{GKP}\\
+\(5/3\le\rho<7/4\) & \(n^{3/5}\) & \(n^{3/5}e^{-c_\rho\sqrt{\log n}}\) & Theorem~\ref{thm:tight}\\
+\(7/4\le\rho<2\) & \(n^{4/7}\) & \(n^{4/7}/\log^{6/7}n\) & Theorem~\ref{thm:main}\\
+\(2\le\rho\) & \(\sqrt n\) & \(\sqrt n/\log n\) & Lemma~\ref{lem:reach}\\
+\bottomrule
+\end{tabular}
+\caption{Round complexity by stretch, omitting the additive
+communication term. The first upper bound is unconditional.
+The other three use the shortest-path hypothesis. Every lower
+bound holds for \(D=O(\log n)\). The constant \(c_\rho>0\)
+depends only on \(\rho\).}\label{tab:tradeoff}
+\end{table}
+
+The middle two rows are the main contributions. Each pairs
+one algorithm with one unconditional lower bound. The outer
+rows complete the tradeoff using exact diameter, a stretch-two
+estimate, the three-versus-five gap of~\cite{GKP} and a reduction
+from reachability that preserves strong connectivity.
+
+At each breakpoint the faster algorithm already applies. Under
+the hypothesis, the ratio of the upper and lower bounds is
+polylogarithmic except on \([5/3,7/4)\), where it is
+\(\exp(O_\rho(\sqrt{\log n}))=n^{o(1)}\).
+The stretch \(\rho\) is fixed as \(n\) grows. The constants
+may depend on \(\rho\).
+
+\subsection{The two intermediate upper bounds}
+
+The next two theorems give the algorithms at the first two
+breakpoints. We state their guarantees for finite \(\Delta\).
+Both report \(+\infty\) within the same round bound when the
+input is not strongly connected.
+
+\begin{theorem}[Sampling]\label{thm:first}
+Fix \(\eps>0\) and put \(\alpha=3/2+\eps\). Under the
+shortest-path hypothesis, in \(\soft_\eps(n^{3/5}+D)\) rounds
+every vertex obtains the same integer \(X\) satisfying
+\[
+                 \floor{\Delta/\alpha}\le X\le\Delta
+\]
+with high probability. If \((2-3/\alpha)\Delta\ge1\), the
+guarantee strengthens to \(X\ge\ceil{\Delta/\alpha}\).
+For \(\alpha\ge5/3\) this stronger guarantee holds at every
+diameter.
+\end{theorem}
+
+\begin{theorem}[Testing pairs of balls]\label{thm:second}
+Under the shortest-path hypothesis, in \(\soft(n^{4/7}+D)\)
+rounds every vertex obtains the same integer \(X\) satisfying
+\[
+                       \ceil{4\Delta/7}\le X\le\Delta
+\]
+with high probability.
+\end{theorem}
+\begin{proof}[Proof of Theorem~\ref{thm:tradeoff}]
+For the upper bounds it suffices to handle the left endpoint of
+each range. Section~\ref{sec:prelim} gives an unconditional
+\(O(n+D)\)-round algorithm for exact diameter and shows how
+to detect infinite diameter using two single-source searches.
+Taking \(\eps=1/6\) in Theorem~\ref{thm:first} gives
+\(X\ge\ceil{3\Delta/5}\), and Theorem~\ref{thm:second} gives
+stretch \(7/4\).
+
+For stretch two, choose any vertex \(w\) and compute its
+\emph{two-sided eccentricity}
+\begin{equation}\label{eq:ecc}
+             \ecc(w)=\max_{v\in V}\max\{d(w,v),d(v,w)\}.
+\end{equation}
+Routing each ordered pair through \(w\) gives
+\(\ecc(w)\le\Delta\le2\ecc(w)\). Two single-source searches
+and a global maximum suffice, at a cost of
+\(\soft(\sqrt n+D)\) rounds under the hypothesis.
+Ancona et al.~\cite[Theorem~1]{Ancona} obtain the same
+stretch for diameter from exact SSSP as part of a more general
+reduction for weighted directed graphs.
+
+For the first lower bound, Grossman, Khoury and
+Paz~\cite[Theorem~4]{GKP} show that distinguishing undirected
+diameters three and five requires \(\Omega(n/\log n)\) rounds.
+For \(\rho<5/3\), the estimates in~\eqref{eq:stretch} distinguish
+these cases since \(5/\rho>3\). Replacing each edge by two
+opposite arcs preserves all distances and communication links.
+Section~\ref{sec:outer} gives the details for connected graphs
+of every sufficiently large size.
+
+For the next two ranges apply Theorem~\ref{thm:tight} with
+\(\eps=7/4-\rho\) and Theorem~\ref{thm:main} with
+\(\eps=2-\rho\), respectively. Lemma~\ref{lem:reach} gives the
+last lower bound. All four constructions have \(D=O(\log n)\)
+and hence respect the cap \(H\). Lemma~\ref{lem:locality}
+independently gives \(\Omega_\rho(H)\) under the same cap.
+The maximum of the two lower bounds is at least half their sum.
+\end{proof}
+
+\paragraph{Why rounding matters.}
+For diameters three and five, the estimate \(X=3\) meets the
+floor guarantee at stretch \(3/2\) on both inputs, since
+\(\floor{2\cdot5/3}=3\). Without the floor, the same estimate
+first becomes valid on both inputs at stretch \(5/3\).
+This explains how Theorem~\ref{thm:first} avoids the
+three-versus-five lower bound.
+
+Under the shortest-path hypothesis, the optimal exponent for
+the floor guarantee is \(3/5\) up to \(o(1)\) throughout
+\(3/2<\rho<7/4\). Theorem~\ref{thm:first} gives the upper bound.
+Rounding loses less than one, so the lower bound in
+Theorem~\ref{thm:tight} still applies. The last two ranges
+of Table~\ref{tab:tradeoff} also retain their exponents by
+Theorem~\ref{thm:main} and Lemmas~\ref{lem:reach}
+and~\ref{lem:locality}. For fixed \(\rho<3/2\), the near-linear
+lower bound of Abboud, Censor-Hillel and Khoury~\cite[Lemma~2.11
+of the full version]{ACK} survives rounding. Choose a sufficiently
+large constant \(P\) so that \(\floor{(6P+1)/\rho}>4P+2\).
+The only stretch for which these bounds leave the exponent
+undetermined under the floor guarantee is \(3/2\). The
+multiplicative guarantee at \(3/2\) is covered by the first
+row of Table~\ref{tab:tradeoff}.
+
+\subsection{Prior work and proof ideas}
+
+\paragraph{Lower bounds that tolerate additive error.}
+Grossman, Khoury and Paz~\cite[Theorems~1--3 and Definition~6]{GKP}
+also prove \emph{robust} lower bounds for undirected diameter,
+meaning that the bounds survive any constant additive loss in
+the estimate. In our stretch convention, their bounds for fixed
+stretches strictly below \(5/3\), \(7/4\) and \(11/6\) are
+\(\Omega(n^{1/3}/\log n)\), \(\Omega(n^{1/4}/\log n)\) and
+\(\Omega(n^{1/6}/\log n)\), respectively. Our directed lower
+bounds below \(7/4\) and \(2\) tolerate additive errors
+\(n^\beta\) for every fixed \(0\le\beta<3/5\) and
+\(0\le\beta<4/7\), respectively.
+
+The two-party problem Tribes asks whether every row of two
+Boolean matrices has a column in which both entries are one.
+Ancona et al.~\cite[Section~4.1]{Ancona} used Tribes to prove a CONGEST
+lower bound for weighted radius. For directed diameter, we start
+from the parallel paths used by Manoharan and
+Ramachandran~\cite{MRDSO} to encode individual row intersections.
+We arrange the rows as points of a grid and associate a pair
+of vertices with each point. The diameter is the maximum of
+the distances of these pairs.
+
+Sharing long paths among rows saves vertices, but a walk can
+enter a path in one row and leave it in another. We assign each
+row a potential to rule out unintended short routes. The full
+grid gives the exponent \(4/7\) below stretch two. To obtain
+\(3/5\) below stretch \(7/4\), we reduce the number of auxiliary
+vertices by sharing paths along diagonals as well. A
+progression-free set determines which grid points to retain so
+that the extra sharing preserves the diameter gap.
+
+\paragraph{Related lower bounds for directed girth.}
+The same exponents \(3/5\) and \(4/7\) arise at different stretch
+thresholds for the shortest directed cycle. On unweighted digraphs,
+Chang et al.~\cite[Theorem~2]{ChangMWC} and, independently, Chechik,
+Lifshitz and Mukhtar~\cite[Theorem~6.2 of the full version]{CLM}
+obtain unconditional CONGEST lower bounds of
+\(\widetilde\Omega(n^{3/5})\) for every fixed stretch below \(3\)
+and \(\widetilde\Omega(n^{4/7})\) for every fixed stretch below \(4\).
+Their reductions from Set Disjointness use a common input element
+to create a short cycle. In our reduction from Tribes, a row with
+no common element forces a long distance. When every row has a
+common element, we must bound the distances of \emph{all} ordered
+pairs, including those whose endpoints lie inside the shared paths.
+
+\paragraph{Sampling for the floor guarantee.}
+Roditty and Vassilevska Williams~\cite[Section~2.2]{RVW}
+search from a random sample \(S\), choose \(w\) maximizing
+\(\min_{s\in S}d(w,s)\), and run reverse searches from the
+vertices closest to \(w\) in order of increasing \(d(w,\cdot)\).
+In undirected CONGEST,
+Holzer et al.~\cite[Theorem~2 of the authors' version]{HPRW}
+reduce the number of searches at large diameters by sampling
+from a dominating set.
+
+Theorem~\ref{thm:first} adapts the sampling argument of Ancona,
+Henzinger, Roditty, Vassilevska Williams and Wein~\cite[Lemma~12]{AHRVW}
+for partially dynamic directed graphs. At a trial diameter \(L\), they
+sample \(\soft(\sqrt{n/L})\) vertices. With high probability an
+out-ball of radius \(L/3\) missing the sample has at most
+\(O(\sqrt{nL})\) vertices. Sampling inside one such ball at rate
+\(\soft_\eps(1/L)\) yields only \(\soft_\eps(\sqrt{n/L})\)
+additional sources.
+
+Under the shortest-path hypothesis, exact searches from
+\(\sqrt{n/L}\) sources cost
+\(\soft(n^{3/4}L^{-1/4}+D)\) rounds. Bounded-hop searches can
+handle the same scale in \(\soft(L+\sqrt n+D)\) rounds.
+The two costs balance at \(L=n^{3/5}\), where the batch size
+is \(n^{1/5}\). We keep this batch size for all larger scales.
+First we sample \emph{terminals} to hit long intervals of shortest
+paths. We then sample \emph{sites} from the terminals. We test
+the sites and, if necessary, the terminals in one ball that
+contains no site. The integer thresholds in
+Section~\ref{sec:test} give the unrounded \(5/3\) guarantee
+even at small diameters.
+
+\paragraph{Testing pairs at stretch \(7/4\).}
+Abboud, Dalirrooyfard, Li and Vassilevska Williams~\cite[Theorem~9]{ADLVW}
+give a sequential algorithm for directed diameter. In the case
+that requires testing pairs, their sample contains representatives
+within \(L/7\) of the two endpoints of a long shortest path.
+They use partial breadth-first searches to construct forward
+and backward balls of radius \(2L/7\) up to rounding, then test
+intersections by sparse matrix multiplication.
+
+In CONGEST, once each vertex knows which balls contain it,
+one Boolean OR per pair suffices to test all the intersections.
+The challenge is to learn the memberships. For
+\(b=\ceil{n^{1/7}}\), we have up to \(b^2\) sites, but the
+target round bound allows only \(\soft(b)\) sources per
+shortest-path computation. We partition the sites into groups
+and simulate one ordinary source per group. The resulting
+distances let us choose a few terminals whose eccentricities
+account for many sites at once. After we discard those sites,
+each terminal needs to report only \(\soft(b)\) distances.
+Short searches then recover the memberships at every vertex.
+There are at most \(b^4\) pairs, so the final aggregation fits
+in \(\soft(n^{4/7}+D)\) rounds.
+
+\paragraph{Organization.}
+Section~\ref{sec:prelim} treats connectivity and communication.
+Sections~\ref{sec:test}--\ref{sec:four} present the algorithms,
+and Sections~\ref{sec:lists} and~\ref{sec:simulation} implement
+the distance queries for stretch \(7/4\).
+Section~\ref{sec:oracle} gives the running times for a general
+\(k\)-SSP bound. Section~\ref{sec:outer} proves the lower bounds
+for the outer ranges. Sections~\ref{sec:lower}--\ref{sec:parameters}
+give the two grid reductions.
+
+\section{Connectivity and communication}\label{sec:prelim}
+
+If \(n=1\), the unique vertex returns zero. For \(n\ge2\)
+we use the communication primitives below both to detect
+infinite diameter and to implement the approximation algorithms.
+Write \(G^{\rev}\) for the graph obtained by reversing every arc.
+
+\subsection{Communication and short distances}
+
+\paragraph{Coordination.}
+We build a breadth-first search (BFS) tree of the communication
+network in \(O(D)\) rounds without knowing \(D\) in advance.
+For \(t=1,2,4,\ldots\), each vertex starts with its own ID.
+Flood minimum IDs for \(t\) rounds, exchange the resulting
+labels across each link, and flood flags of disagreement for
+another \(t\) rounds. A vertex that still holds its own ID and
+sees no flag declares itself the root and broadcasts its decision
+for \(t\) rounds. Its label can occur only within distance \(t\)
+of it. If the label class had a boundary, a flag from the inside
+endpoint would have reached the vertex. Thus a declaration
+reaches every vertex, and the minimum ID succeeds by the first
+stage with \(t\ge D\). From this root we build the tree and
+count \(n\).
+
+Twice the tree depth, denoted \(D_0\), satisfies
+\(D\le D_0\le2D\). By pipelining, a
+list of \(q\) distributed words can be collected and broadcast in
+\(O(D+q)\) rounds. The same bound holds for coordinatewise
+maxima or Boolean ORs in a public order of \(q\) coordinates.
+Here a word contains \(O(\log n)\) bits, and a public list is
+known to every vertex.
+
+We can also publish a uniform \(s\)-subset of any marked set in
+\(O(D+s)\) rounds. Subtree counts followed by top-down offsets
+give the marked vertices consecutive ranks in tree preorder.
+The root chooses \(s\) distinct ranks uniformly and broadcasts
+them. The chosen vertices then publish their IDs.
+
+\paragraph{Bounded-hop searches.}
+For \(q\ge1\) sources and \(h\ge1\), directed source detection
+with list size \(q\) gives every vertex \(v\) all pairs
+\((d(s,v),s)\) with \(d(s,v)\le h\) in \(q+h-1\) rounds
+deterministically~\cite[Corollary~4.10]{LPP}. Run it on
+\(G^{\rev}\) for the opposite direction. For a public source
+list, a missing label after \(K-1\) hops certifies distance at
+least \(K\). Empty batches and zero-hop searches are local.
+
+Taking all vertices as sources and \(h=n-1\) gives exact
+diameter in \(O(n+D)\) rounds. A vertex with fewer than \(n\)
+labels, including its own, reports \(+\infty\). Otherwise it
+reports its maximum incoming distance. One global maximum
+gives \(\Delta\).
+
+\paragraph{Failure probabilities.}
+Before collecting a variable-length list, we aggregate its size.
+We cap the time and bandwidth of each procedure at the stated
+bounds and use a global OR to report any overflow at the end of
+its allotted time. On overflow the algorithm may return failure.
+Each randomized call uses fresh coins, so its probability bound
+holds conditional on any successful history. We choose the
+constants to give the desired overall probability by a union
+bound.
+
+\subsection{Preserving finite distances}\label{sec:completion}
+
+The shortest-path hypothesis assumes strong connectivity.
+We enforce it by providing a return route longer than any finite
+distance in the original graph. The key is to make that route
+long in the directed metric while keeping its internal vertices
+close to the communication network.
+
+\begin{lemma}[Strongly connected completion]\label{lem:completion}
+Let \(G\) have \(N\) vertices, a connected communication network
+of diameter \(D\), and a designated vertex \(s\). For an integer
+\(M\ge N\) with \(M=O(N)\), we can simulate a strongly connected
+unweighted digraph \(G_M\) of \(3N+M-1\) vertices and communication
+diameter at most \(D+4\). One round costs \(O(1)\) rounds on
+\(G\). For original vertices \(u,v\),
+\[
+ \begin{cases}
+ d_{G_M}(u,v)=d_G(u,v) &\text{if }d_G(u,v)<\infty,\\
+ d_{G_M}(u,v)\ge M &\text{otherwise}.
+ \end{cases}
+\]
+\end{lemma}
+\begin{proof}
+Keep \(G\) and add two bidirected copies of the communication
+network, with vertices \(a_v,b_v\) at the host \(v\). Add
+the three local arcs
+\[
+          v\to a_v,\qquad b_v\to v,\qquad b_v\to a_v
+                     \qquad(v\in V).
+\]
+At \(s\), put a directed path of length \(M\) from \(a_s\)
+to \(b_s\).
+For every internal vertex \(z\) of the path add
+\(z\to a_s\) and \(b_s\to z\).
+
+Every vertex reaches the \(a\)-copy in at most one step and
+is reachable from the \(b\)-copy in at most one step. Thus every
+vertex reaches \(a_s\), and \(b_s\) reaches every vertex.
+The path makes the graph strongly connected. A walk between
+original vertices that leaves \(G\) must traverse the full path
+before it can return. Every finite original distance is at most
+\(N-1\), proving the distance claims. Ignoring directions, each
+new vertex is within two hops of its host. Each physical link
+carries the messages of at most three graph links and all other
+communication is local.
+\end{proof}
+
+Taking \(M=N\) recovers the original distance labels exactly.
+A label is infinite in the original graph if and only if its new
+value is at least \(N\). The root, graph size and source IDs can
+be made public in \(O(D+k)\) rounds, and \(k\le\sqrt{Nk}\).
+Thus the shortest-path hypothesis extends to any input with a
+connected communication network at the same asymptotic cost.
+
+To detect infinite diameter, run two searches from the root,
+one in \(G\) and one in \(G^{\rev}\). The graph is strongly
+connected precisely when every vertex can both reach the root
+and be reached from it. If any recovered label is infinite,
+a global OR tells all vertices to return \(+\infty\).
+This takes \(\soft(\sqrt n+D)\) rounds under the hypothesis.
+For the rest of the two algorithms we assume \(\Delta<\infty\).
+
+\section{A common test for long distances}\label{sec:test}
+
+Both algorithms ask the same question at a trial diameter \(L\).
+Can we find evidence of a distance at least \(K(L)\), with
+\(K(L)\) chosen so that such evidence is easy to find whenever
+\(\Delta\ge L\)? We first describe the evidence and how the
+integer thresholds affect the approximation.
+
+Write
+\[
+ B^+(w,r)=\{z:d(w,z)\le r\},\qquad
+ B^-(w,r)=\{z:d(z,w)\le r\}
+\]
+for the out-ball and in-ball of \(w\). To \emph{test a vertex}
+\(w\) at threshold \(K\) is to check whether its two-sided
+eccentricity~\eqref{eq:ecc} is at least \(K\). A batch of tests
+uses searches in both orientations and a global maximum.
+Since \(\Delta\le 2\ecc(w)\), testing a single vertex with exact
+distances proves Theorem~\ref{thm:first} when \(\eps\ge1/2\).
+Henceforth take \(0<\eps<1/2\) in that theorem.
+
+\subsection{Integer thresholds and search}
+
+For each \(1\le L\le n-1\), our decision procedure must satisfy
+\begin{equation}\label{eq:gap}
+              \Delta\ge L\ \Longrightarrow\ \text{accept}
+               \ \Longrightarrow\ \Delta\ge K(L).
+\end{equation}
+Take \(K(L)=L\) for \(L=1,2\). Always accept at \(L=1\).
+At \(L=2\), accept if some vertex lacks an outgoing arc to
+another vertex, a local check followed by a global OR.
+For \(L\ge3\) set
+\begin{equation}\label{eq:threshold}
+ K(L)=
+ \begin{cases}
+ \min\bigl\{\ceil{L/\alpha},\,\floor{(2L+1)/3}\bigr\}
+                                  &\mbox{for Theorem~\ref{thm:first}},\\
+ \ceil{4L/7}                       &\mbox{for Theorem~\ref{thm:second}} .
+ \end{cases}
+\end{equation}
+The cap \(\floor{(2L+1)/3}\) ensures that a certain path
+interval below is nonempty. It costs at most one unit of rounding.
+Indeed,
+\[
+ \floor{(2L+1)/3}\ge \floor{L/\alpha},\qquad
+ \floor{(2L+1)/3}\ge (2L-1)/3.
+\]
+If \((2-3/\alpha)L\ge1\), the second right-hand side is at
+least \(L/\alpha\), so the cap permits \(\ceil{L/\alpha}\).
+For \(\alpha\ge5/3\) this condition holds for \(L\ge5\).
+For \(5/3\le\alpha<2\), the thresholds at \(L=1,2,3,4\) are
+\(1,2,2,3\), respectively, each at least \(\ceil{3L/5}\).
+
+\paragraph{Searching with an inconclusive range.}
+Both functions \(K(L)\) are nondecreasing. The decisions
+themselves need not be monotone. Start with indices \(0,n\)
+and test their integer midpoint. On acceptance move the lower
+index to the midpoint, and on rejection move the upper index
+there. By~\eqref{eq:gap} the upper index always exceeds
+\(\Delta\). When the indices become adjacent, the lower index
+\(L_*\) is therefore at least \(\Delta\). Since \(\Delta\ge1\),
+this index came from an acceptance. Thus
+\[
+                    K(\Delta)\le K(L_*)\le\Delta .
+\]
+Returning \(K(L_*)\) takes \(O(\log n)\) decisions and gives
+the desired estimate even if every decision in the inconclusive
+range is arbitrary.
+
+\subsection{One ball suffices}
+
+Fix \(L\ge3\), abbreviate \(K=K(L)\), and set
+\[
+                      W=L-K,\qquad a=2K-L-1.
+\]
+For both choices in~\eqref{eq:threshold},
+\begin{equation}\label{eq:integral}
+       L/2<K\le\floor{(2L+1)/3},\qquad 0\le a\le W<K .
+\end{equation}
+For the second choice, \(4L/7\le(2L-1)/3\) when \(L\ge4\),
+and \(L=3\) gives \(K=2\).
+
+Fix one shortest path for each ordered pair, using the reversed
+paths in \(G^{\rev}\). Call the vertices of a set \(Z\) the
+\emph{terminals}. We use \(Z=V\) at short scales and a sparse
+sample at large scales.
+
+\begin{lemma}[Testing one ball]\label{lem:empty-ball}
+Suppose every interval of \(g\ge1\) consecutive vertices on a
+fixed path meets \(Z\), and let \(r\) satisfy
+\begin{equation}\label{eq:radius}
+                    a+g-1\le r\le W .
+\end{equation}
+Choose any in-ball or out-ball of radius \(r\). Test its
+center and all its terminals at threshold \(K\), accepting if
+any test passes. This decision satisfies~\eqref{eq:gap}.
+\end{lemma}
+\begin{proof}
+Every acceptance certifies a distance of at least \(K\).
+For the converse work in the orientation in which the chosen
+ball is \(B^+(w,r)\), and suppose \(d(u,v)\ge L\).
+If \(w\) fails its test, then \(d(u,w),d(w,v)\le K-1\), so
+\[
+               d(w,v)\ge L-d(u,w)\ge W+1 .
+\]
+On the fixed path from \(w\) to \(v\), the positions \([a,r]\)
+therefore contain at least \(g\) vertices (Figure~\ref{fig:window}).
+A terminal \(z\) there belongs to the ball and satisfies
+\[
+ d(u,z)\ge L-d(z,v)
+         =L-d(w,v)+d(w,z)\ge L-(K-1)+a=K .
+\]
+Thus \(z\) passes its test.
+\end{proof}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[diameter sketch]
+  \coordinate (u) at (0,0);
+  \coordinate (w) at (3.5,0);
+  \coordinate (z) at (7.9,0);
+  \coordinate (v) at (13,0);
+  \draw[pathteal!16,line width=12pt] (6.2,0)--(9.6,0);
+  \draw[path arrow] (u)--node[below=5pt]{\(\le K-1\)}(w);
+  \draw[path arrow] (w)--(z);
+  \draw[path arrow] (z)--node[below=5pt,pos=.66]{\(d(z,v)\le W\)}(v);
+  \draw[path arrow] (u) .. controls (2,2.15) and (11,2.15) ..
+    node[above]{\(d(u,v)\ge L\)} (v);
+  \draw[<->,black!70] (3.5,-1.07)--
+    node[fill=white,text=black]{\(d(w,v)\le K-1\)}(13,-1.07);
+  \foreach \x/\pos in {6.2/a,9.6/r}{
+    \draw[pathteal] (\x,-.22)--(\x,.22);
+    \node[below,pathteal] at (\x,-.22) {\(\pos\)};
+  }
+  \foreach \ptname in {u,w,v}
+    \node[port dot,label=below:{$\ptname$}] at (\ptname) {};
+  \node[port dot,fill=pathteal,draw=pathteal,label=below:{\(z\)}] at (z) {};
+  \node[pathteal] at (7.9,.57) {\(r-a+1\ge g\) vertices};
+\end{tikzpicture}
+\caption{The one-ball test when \(w\) fails. Bold arrows denote paths.
+Positions are measured from \(w\). Every terminal \(z\) in the shaded
+interval lies in the ball and leaves at most \(K-1-a=W\) arcs
+to \(v\). Hence \(d(u,z)\ge L-W=K\).}
+\label{fig:window}
+\end{figure}
+
+\paragraph{Finding a ball with few terminals.}
+For a positive integer \(b\), choose a uniform set \(S\) of
+\(\sigma=\ceil{|Z|/b}\) terminals, called \emph{sites}. Put
+\(\lambda=\ceil{\log_2(2n)}\) and fix a sufficiently large integer
+\(C\). With high probability, every in-ball or out-ball missing
+\(S\) has fewer than \(Cb\lambda\) terminals. Indeed, conditional
+on \(Z\), a given ball with at least that many terminals is missed
+with probability at most
+\[
+           \exp(-\sigma Cb\lambda/|Z|)\le\exp(-C\lambda).
+\]
+There are at most \(2n^2\) distinct balls, so this bound holds
+even for a ball chosen after seeing \(S\).
+
+\paragraph{The test at radius \(W\).}
+When \(W-a+1\ge g\), first test the sites. If none passes,
+use the reverse distances to find any out-ball of radius \(W\)
+missing \(S\). Apply Lemma~\ref{lem:empty-ball} to that ball,
+or reject if there is none. To see why rejection is safe,
+suppose \(d(u,v)\ge L\). Every \(s\in B^+(u,W)\) satisfies
+\(d(s,v)\ge L-W=K\). Thus if no site passes, \(B^+(u,W)\)
+itself misses \(S\).
+
+\subsection{Short scales}
+
+\begin{lemma}[Bounded-hop test]\label{lem:short}
+For either threshold, we can implement~\eqref{eq:gap} in
+\(\soft(D+\sqrt n+L)\) rounds.
+\end{lemma}
+\begin{proof}
+Use the radius-\(W\) test with \(Z=V\), \(g=1\) and
+\(b=\ceil{\sqrt n}\). The interval is nonempty
+by~\eqref{eq:integral}. This is a bounded-hop version of the
+sampling argument of Roditty and Vassilevska
+Williams~\cite[Lemma~4]{RVW}.
+
+Publish the \(\sigma\le b\) sites and search from them through
+\(K-1\) hops in both orientations. Since \(W<K\), the reverse
+labels also identify every center whose out-ball misses \(S\).
+If needed, search from one such center through \(W\) hops and
+publish the vertices of its ball. There are \(\soft(b)\) of
+them with high probability. A final batch through \(K-1\) hops
+tests them all. Directed source detection and tree aggregation
+give the stated cost.
+\end{proof}
+
+\section{Sampling at large scales}\label{sec:sample}
+
+When \(L\) exceeds our round budget, we replace bounded-hop
+searches by exact \(k\)-SSP. This limits how many vertices we can
+test. A sparse terminal set lets us apply Lemma~\ref{lem:empty-ball}
+even when the ball itself is large.
+
+\subsection{Choosing the batch size}
+
+Ignore rounding, logarithmic factors and the additive \(D\)
+for the moment. In \(T\) rounds the hypothesis allows exact
+searches from \(b=T^2/n\) sources. To hit intervals of length
+\(T\) we take \(m=n/T\) terminals. Sampling \(m/b\) sites among
+them bounds the number of terminals in a ball that misses the
+sites by \(\soft(b)\) with high probability.
+
+The first algorithm tests every site, so we set \(m/b=b\).
+The second handles \(m/b=b^2\) sites by publishing only about
+\(b\) distances per terminal. Solving for \(T\) gives
+\[
+ \begin{aligned}
+  n/T=(T^2/n)^2 &\quad\Longrightarrow\quad T=n^{3/5},\\
+  n/T=(T^2/n)^3 &\quad\Longrightarrow\quad T=n^{4/7}.
+ \end{aligned}
+\]
+In both cases \(mb=T\). In the second, there are also just
+\(b^4=T\) ordered pairs of sites.
+
+\paragraph{Exact parameters.}
+Choose \(j\) and \(b\) as in Table~\ref{tab:parameters}.
+Set \(T=b^{j+1}+D_0\), \(g=C T\lambda\), \(m=\ceil{n/T}\)
+and \(\sigma=\ceil{m/b}\).
+The choice \(n\le b^{2j+1}\) implies \(m\le b^j\),
+\(\sigma\le b^{j-1}\) and \(\sqrt{nb}\le b^{j+1}\).
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+ & \(j\) & \(b\) & Terminals \(m\) & Sites \(\sigma\) & \(T\)\\
+\midrule
+Theorem~\ref{thm:first} & \(2\) & \(\ceil{n^{1/5}}\) &
+ \(\le b^2\) & \(\le b\) & \(b^3+D_0\)\\
+Theorem~\ref{thm:second} & \(3\) & \(\ceil{n^{1/7}}\) &
+ \(\le b^3\) & \(\le b^2\) & \(b^4+D_0\)\\
+\bottomrule
+\end{tabular}
+\caption{Sampling parameters. Each unrestricted shortest-path
+computation uses at most \(\soft(b)\) sources.}
+\label{tab:parameters}
+\end{table}
+
+Thus a call with \(\soft(b)\) sources costs \(\soft(T)\) rounds
+under the shortest-path hypothesis.
+
+\subsection{Sampling before choosing a ball}
+
+Ancona et al.~\cite[Lemma~12]{AHRVW} draw their second sample
+inside a ball around a vertex far from the first sample.
+We draw the terminals in advance so that the same sample also
+serves to reconstruct many balls in Section~\ref{sec:four}.
+
+Choose a uniform \(m\)-subset \(Z\) of \(V\), then choose the
+\(\sigma\) sites in \(Z\) as in Section~\ref{sec:test}.
+An interval of \(g\) vertices on a fixed path misses \(Z\)
+with probability at most \(\exp(-mg/n)\le\exp(-C\lambda)\).
+A union bound over at most \(n^3\) intervals gives the hypothesis
+of Lemma~\ref{lem:empty-ball} with high probability.
+
+Both samples are public in \(\soft(D+m)\) rounds. Given a ball
+of radius \(r\) satisfying~\eqref{eq:radius} that misses \(S\),
+one search from its center in the appropriate orientation
+identifies its \(\soft(b)\) terminals. Broadcast their IDs and
+test them and the center in one batch per orientation.
+This implements Lemma~\ref{lem:empty-ball} in \(\soft(T)\) rounds.
+
+\subsection{The sampling algorithm at stretch five thirds}
+
+\begin{proof}[Proof of Theorem~\ref{thm:first}]
+Use the first row of Table~\ref{tab:parameters} and let
+\(\gamma=2-3/\alpha>0\). For \(L< 3g/\gamma\), use
+Lemma~\ref{lem:short}. This costs \(\soft_\eps(T)\) since
+\(\sqrt n\le b^3\).
+
+Otherwise, by~\eqref{eq:threshold},
+\[
+             W-a+1=2L-3K+2
+               \ge (2-3/\alpha)L-1\ge g .
+\]
+We can therefore use the radius-\(W\) test of
+Section~\ref{sec:test}. There are at most \(b\) sites, so
+both the site tests and the test of a ball missing the sites
+take \(\soft(T)\) rounds. The search over trial diameters gives
+the claimed estimate in \(\soft_\eps(n^{3/5}+D)\) rounds.
+\end{proof}
+
+\paragraph{Why the proof needs positive slack.}
+At \(\alpha=3/2\) and \(L=3h\), the floored target \(K=2h\)
+gives \([a,W]=[h-1,h]\). These two positions need not contain
+a sampled terminal, however large \(L\) is. This is where the
+argument uses \(\eps>0\).
+
+\section{Testing pairs of balls at stretch seven fourths}\label{sec:four}
+
+We now use the second row of Table~\ref{tab:parameters}.
+If every in-ball and out-ball of radius \(r\) meets \(S\),
+a far pair \(u,v\) has representatives \(s,t\in S\) with
+\(d(u,s),d(t,v)\le r\). For a suitable \(r\), the triangle
+inequality then forces \(d(s,t)\ge K\). Following Abboud et
+al.~\cite[Theorem~9]{ADLVW}, we test this last condition by
+looking for a pair of disjoint balls.
+
+Two costs stand in the way. With \(b=\ceil{n^{1/7}}\), using
+all \(b^2\) potential sites as sources gives a term
+\(\sqrt{nb^2}=\Theta(n^{9/14})\) under the hypothesis, above the
+target \(n^{4/7}=n^{8/14}\). Even if the terminals already knew
+these distances, broadcasting the entire table could require
+\(b^3\cdot b^2=b^5\) words. We show how to use \(\soft(b)\)
+sources per batch and broadcast only \(\soft(b^4)\) words.
+
+\subsection{Two procedures for the sampled vertices}
+
+The first procedure computes the distance to the nearest site
+in each of several groups. The second chooses terminals whose
+eccentricities let us discard sites until every remaining list
+is short. We use both procedures in both graph orientations.
+All sites and group assignments in a call are public.
+Section~\ref{sec:lists} derives the second lemma from the first,
+and Section~\ref{sec:simulation} proves the first from the
+shortest-path hypothesis.
+
+\begin{lemma}[Group distances]\label{lem:groups}
+For a subset of \(S\) partitioned into \(O(b\log n)\) nonempty
+groups, every vertex \(v\) can learn the distance
+\(\min_{z\in A}d(z,v)\) for each group \(A\) in \(\soft(T)\)
+rounds with high probability.
+\end{lemma}
+
+\begin{lemma}[Short terminal lists]\label{lem:lists}
+For an integer \(e\ge0\), in \(\soft(T)\) rounds we can choose
+a public set \(P\subseteq Z\) of at most \(b\) terminals and
+publish the surviving sites
+\[
+          S_0=\{s\in S:d(s,x)>e\text{ for all }x\in P\}.
+\]
+For every \(z\in Z\) we can also publish the complete list
+\[
+           \{(s,d(s,z)):s\in S_0,\ d(s,z)\le e\}.
+\]
+With high probability all lists are correct and each has
+\(O(b\log n)\) entries.
+\end{lemma}
+
+\subsection{Why the stretch is seven fourths}
+
+Suppose \(d(u,v)\ge L\) and \(d(u,s)\le r\). If we remove the
+representative \(s\) because it can reach a selected terminal
+\(x\) within \(e\) steps, then
+\[
+                      d(x,v)\ge L-r-e .
+\]
+Choosing \(r+e=L-K\) ensures that the test at \(x\) detects
+the pair. The reverse orientation protects the representative
+near \(v\) in the same way.
+
+We want \(r\) just large enough for Lemma~\ref{lem:empty-ball},
+so \(r\) is about \(2K-L\). This leaves \(e\) close to
+\(2L-3K\). To decide whether two representatives are at distance
+less than \(K\), we need balls of radius about \(K/2\).
+Equating the available radius with the required one gives
+\[
+                 2L-3K=K/2,\qquad K=4L/7 .
+\]
+Brief bounded-hop searches will make up the difference caused
+by rounding and the length of the sampled interval.
+
+For \(L<100g\) use Lemma~\ref{lem:short}. For \(L\ge100g\) set
+\begin{equation}\label{eq:radii}
+ \begin{aligned}
+        K&=\ceil{4L/7}, &r&=2K-L+g, &e&=L-K-r,\\
+        j_1&=\floor{(K-1)/2}, &j_2&=K-1-j_1 .
+ \end{aligned}
+\end{equation}
+Here \(j_1\) and \(j_2\) are the two ball radii and sum to
+\(K-1\). To check the slack in~\eqref{eq:radii}, write
+\(K=4L/7+\theta\) with \(0\le\theta<1\).
+Then \(r=L/7+2\theta+g\) and \(e=2L/7-3\theta-g\). Hence
+\begin{equation}\label{eq:slack}
+ a+g-1\le r<W,\qquad
+ L-2r\ge K,\qquad
+ \max\{j_1,j_2\}-e\le g+4\le 7g .
+\end{equation}
+The first inequality verifies~\eqref{eq:radius}. The last
+lets us recover the final portion of each search using only
+short paths.
+
+\subsection{The large-scale test}
+
+\paragraph{Finding representatives.}
+Use Lemma~\ref{lem:groups} with the single group \(S\) in each
+orientation. If any in-ball or out-ball of radius \(r\) contains
+no site, choose one and return the decision of
+Lemma~\ref{lem:empty-ball}. Otherwise every possible endpoint
+has a representative.
+
+\paragraph{Discarding sites.}
+Apply Lemma~\ref{lem:lists} with cutoff \(e\) in \(G\) and
+\(G^{\rev}\). Denote the selected terminals by \(P^+,P^-\)
+and the surviving sites by \(S^+,S^-\), respectively. Test all
+vertices of \(P^+\cup P^-\). Accept if any test passes.
+
+\paragraph{Recovering ball memberships.}
+Use bounded-hop searches to compute distances to and from every
+terminal through \(8g\) hops. Each vertex \(v\) can now decide
+locally whether it belongs to \(B^+(s,j_1)\) for each \(s\in S^+\)
+and \(B^-(t,j_2)\) for each \(t\in S^-\).
+
+For the forward test, \(v\) uses the direct label from \(s\)
+if available. It also considers every public entry
+\(d(s,z)\le e\) for which it has a local label \(d(z,v)\le8g\).
+It reports membership if the direct label or any sum
+\(d(s,z)+d(z,v)\) is at most \(j_1\). Each candidate is the
+length of a walk, so a positive answer is sound.
+
+Conversely, if \(d(s,v)=q\le8g\), the direct label is available
+since \(s\) is a terminal. If \(8g<q\le j_1\), then on the fixed
+path from \(s\) to \(v\) the interval of positions
+\[
+                        [q-8g,\min\{q,e\}]
+\]
+contains at least \(g\) vertices by~\eqref{eq:slack}. A terminal
+\(z\) in that interval gives the exact sum \(d(s,z)+d(z,v)=q\).
+Reversing the graph gives the other memberships.
+
+\paragraph{Checking pairs.}
+As in Step~6 of the algorithm of Abboud et
+al.~\cite[Theorem~9]{ADLVW}, the intersections form a Boolean
+matrix product. Here its inner index is a vertex of the network.
+Each vertex \(z\) can therefore contribute the bit
+\[
+             \ind_{B^+(s,j_1)}(z)\,\ind_{B^-(t,j_2)}(z)
+\]
+to every coordinate \((s,t)\in S^+\times S^-\) locally,
+where \(\ind_A\) denotes the indicator of \(A\). Take the
+coordinatewise OR over all vertices. Accept if some coordinate
+is zero and reject otherwise. This works because
+\begin{equation}\label{eq:meet}
+       B^+(s,j_1)\cap B^-(t,j_2)\ne\varnothing
+                   \quad\Longleftrightarrow\quad d(s,t)\le K-1 .
+\end{equation}
+For the forward implication concatenate the two paths. For the
+reverse implication split a shortest path at position
+\(\min\{j_1,d(s,t)\}\). This split can be unique, which is why
+the OR ranges over the full vertex set (Figure~\ref{fig:split}).
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[diameter sketch]
+  \foreach \dy/\leftend/\rightstart/\distval/\bitval in
+      {0/4.2/4.2/{K-1}/1,-1.8/3.65/4.75/K/0}{
+    \begin{scope}[shift={(0,\dy)}]
+      \node[anchor=east] at (-.65,0) {\(d(s,t)=\distval\)};
+      \draw[pathteal!18,line width=13pt,line cap=round] (0,0)--(\leftend,0);
+      \draw[pathrust!19,line width=13pt,line cap=round] (\rightstart,0)--(8.4,0);
+      \draw[path arrow,pathteal] (0,0)--node[above=6pt]{\(j_1\)}(\leftend,0);
+      \draw[path arrow,pathrust] (\rightstart,0)--node[above=6pt]{\(j_2\)}(8.4,0);
+      \node[port dot,label=below:{\(s\)}] at (0,0) {};
+      \node[port dot,label=below:{\(t\)}] at (8.4,0) {};
+      \node[anchor=west] at (9,0) {\(\mathrm{OR}=\bitval\)};
+    \end{scope}
+  }
+  \node[port dot,fill=black,label=above:{\(z\)}] at (4.2,0) {};
+  \draw[unit arrow] (3.65,-1.8)--node[above=2pt]{\(1\)}(4.75,-1.8);
+  \foreach \x in {3.65,4.75} \node[port dot] at (\x,-1.8) {};
+\end{tikzpicture}
+\caption{The two boundary cases on a shortest \(s\)-to-\(t\) path.
+The shaded prefix belongs to \(B^+(s,j_1)\) and the shaded suffix
+to \(B^-(t,j_2)\). At distance \(K-1\) they meet at a single
+position on this path. At distance \(K\) one arc separates them,
+and the balls are disjoint throughout the graph.}
+\label{fig:split}
+\end{figure}
+
+\begin{proof}[Proof of Theorem~\ref{thm:second}]
+Lemma~\ref{lem:short} handles short scales, and
+Lemma~\ref{lem:empty-ball} handles any ball without a site.
+In the remaining case each acceptance is justified by a tested
+eccentricity or by~\eqref{eq:meet}.
+Suppose \(d(u,v)\ge L\). Choose
+\[
+             s\in S\cap B^+(u,r),\qquad
+             t\in S\cap B^-(v,r).
+\]
+If \(s\notin S^+\), then \(d(s,x)\le e\) for some \(x\in P^+\),
+so \(d(x,v)\ge L-r-e=K\). If \(t\notin S^-\), then
+\(d(x,t)\le e\) for some \(x\in P^-\), so \(d(u,x)\ge K\).
+Either test accepts. If both sites survive, then
+\(d(s,t)\ge L-2r\ge K\) and their OR coordinate is zero.
+
+The bounded-hop searches take \(\soft(D+m+g)=\soft(T)\) rounds.
+Lemmas~\ref{lem:groups} and~\ref{lem:lists} each cost \(\soft(T)\).
+A batch of at most \(2b\) sources suffices to test the selected
+terminals in each orientation, and the final OR has at most
+\(|S|^2\le b^4\) coordinates. Thus each scale costs \(\soft(T)\).
+The search in Section~\ref{sec:test} gives the theorem.
+For both algorithms, a union bound covers the logarithmically
+many decisions and their internal calls.
+\end{proof}
+
+\section{Keeping the terminal lists short}\label{sec:lists}
+
+We prove Lemma~\ref{lem:lists} using group distances
+(Lemma~\ref{lem:groups}). Put \(B=C b\lambda\), increasing
+\(C\) as needed, and define
+\[
+                    A_z=\{s\in S:d(s,z)\le e\}
+                    \qquad (z\in Z).
+\]
+Selecting terminal \(x\) removes \(A_x\) from every list.
+If all the lists were public, we could repeatedly select a
+terminal with more than \(B\) remaining sites. Each selection
+would remove more than \(B\) new sites, so \(|S|/B\le b\)
+selections would suffice. Publishing the original lists could
+cost too many rounds. We instead expose the sites in a random
+order and run the greedy procedure on successively longer
+prefixes, while the lists are still short.
+
+\subsection{Recovering short lists by hashing}
+
+Let \(U\subseteq S\) be public and suppose \(|U\cap A_z|\le8B\)
+for every \(z\in Z\). The root independently hashes \(U\)
+into \(16B\) bins \(\ceil{C'\log n}\) times, with \(C'\)
+sufficiently large. It assigns each site a uniform independent
+bin in each trial and broadcasts the assignments.
+For each hash function \(H\), use Lemma~\ref{lem:groups} on
+the nonempty bins. At terminal \(z\), estimate the distance
+from each \(s\in U\) by
+\[
+          \widehat d(s,z)=
+          \max_H\ \min_{\substack{t\in U\\H(t)=H(s)}}d(t,z).
+\]
+Each minimum is at most \(d(s,z)\). For a fixed pair \(s,z\),
+a hash puts no member of \((U\cap A_z)\setminus\{s\}\) in the
+bin of \(s\) with probability at least \(1-8B/(16B)=1/2\).
+For such a hash the minimum equals \(d(s,z)\) if \(d(s,z)\le e\),
+and exceeds \(e\) otherwise.
+
+The probability that no hash isolates a fixed pair in this
+sense is at most \(2^{-\ceil{C'\log n}}\). A union bound over
+all pairs shows that each terminal recovers its exact list
+with high probability by keeping the estimates at most \(e\).
+We make \(O(\log n)\) group-distance calls.
+Publishing the assignments and lists requires broadcasting
+\(O(|U|\log n+mB)=\soft(b^4)\) words.
+
+\subsection{Growing the sample}
+
+Put the sites in a uniformly random public order. Consider
+prefixes of lengths \(1,2,4,\ldots\), ending with the full
+list. After selecting \(P\subseteq Z\), the sites still active
+at \(z\) form the set
+\[
+                    A_z(P)=A_z\setminus\bigcup_{x\in P}A_x .
+\]
+The choice of \(P\) can depend on earlier prefixes. We therefore
+prove a simultaneous bound. With high probability, for every
+terminal \(z\), every \(P\) with \(|P|\le b\), and every pair
+of consecutive prefixes \(U,U'\),
+\begin{equation}\label{eq:prefix}
+        |U\cap A_z(P)|\le B\quad\Longrightarrow\quad
+        |U'\cap A_z(P)|\le8B.
+\end{equation}
+Fix \(P,z\) and two consecutive prefix lengths. Conditional
+on the unordered set \(U'\), the shorter prefix is a uniform
+subset of size at least \(|U'|/2\). If the larger count exceeds
+\(8B\), the smaller count has conditional mean greater than
+\(4B\). The lower-tail Chernoff bound for sampling without
+replacement gives probability \(\exp(-\Omega(B))\) of a count
+at most \(B\). Since \(B=Cb\lambda\), a union bound covers all
+\((n+1)^b\) possible choices of \(P\), all terminals and all
+prefixes.
+
+\begin{proof}[Proof of Lemma~\ref{lem:lists}]
+Start with \(P=\varnothing\) and all sites active. At each
+prefix publish the lists of its active sites by hashing.
+The first prefix has size one. Given the public lists, all
+vertices perform the same greedy computation locally. While
+some list has more than \(B\) entries, choose the least-ID
+terminal with such a list, add it to \(P\), and delete the sites
+on its list from every list.
+
+We must also deactivate sites that have yet to appear. Run a
+reverse shortest-path batch from the newly selected terminals.
+Each site learns whether it reaches one of them within \(e\)
+steps. Deactivate all such sites and broadcast the remaining
+site IDs. Within the current prefix \(U\), the greedy deletions
+already did exactly this, so the lists now equal \(U\cap A_z(P)\).
+
+Each selection removes more than \(B\) previously active sites.
+Thus \(|P|\le |S|/B\le b\) throughout. At the end of a prefix
+all lists have size at most \(B\). By~\eqref{eq:prefix}, at the
+start of the next prefix their sizes are at most \(8B\), as
+required by the hashing procedure. Induction proves that at
+the final prefix we have precisely the desired lists.
+There are \(O(\log n)\) prefixes, each costing \(\soft(T)\) rounds.
+\end{proof}
+
+\section{Simulating distances from groups}\label{sec:simulation}
+
+We now prove Lemma~\ref{lem:groups}. The natural auxiliary
+graph has one new source per group and one arc from that source
+to each site in its group. Simulating these arcs directly can
+force a single physical link to carry a separate message for
+every site in a round. We replace the arcs by long paths of equal
+length and let neighboring processors simulate overlapping
+portions of each path. In each round a processor gives up
+one position at each interior boundary of its interval.
+It can therefore simulate every path edge locally.
+A shared chain keeps the communication diameter small, and
+only the chain edges require messages between processors
+within a bundle. This adapts the moving-cut idea used for lower
+bounds~\cite{DSH,HWZ20,HWZ21} to an algorithmic simulation.
+
+\begin{proof}[Proof of Lemma~\ref{lem:groups}]
+Let \(S_1,\ldots,S_k\) be the groups, with \(k=O(b\log n)\),
+and let \(q=\sum_i |S_i|\). If \(q=0\) there is nothing to
+compute. If \(q=1\) a single-source search suffices. Assume
+\(q\ge2\).
+
+\paragraph{Routing the paths.}
+Order the \(q\) sites by preorder on the physical BFS tree.
+Place them in order at the leaves of a binary tree of height
+\(h=\ceil{\log_2 q}\). Leave unused leaves on the right, prune
+empty subtrees and keep unary nodes so that all leaves have
+depth \(h\). Host each binary-tree node at the first site below
+it. Route each parent--child connection on the physical tree
+path between its hosts.
+
+Each physical tree edge separates a subtree whose sites form
+an interval. At any depth, the blocks of sites below the
+different parents are disjoint intervals. At most two of these
+blocks straddle the boundaries of the subtree interval. Each
+parent has at most two children. Thus any physical edge is used
+by \(O(\log q)\) connections. Each connection has length at most
+\(D_0\).
+
+Subtree counts followed by top-down offsets give the preorder
+indices. Publish the indexed sites. Each tree edge can now
+identify every connection using it from the two host indices
+and the interval below that edge. Counters sent along each
+connection and back give the processors their path positions
+and lengths. Allowing \(O(\log q)\) time slots per link per
+step, the setup takes \(\soft(D+q)\) rounds.
+
+\paragraph{The auxiliary digraph.}
+We use the \(k\)-SSP algorithm extended by
+Lemma~\ref{lem:completion} to graphs with connected communication
+network. For the desired confidence, bound its running time by
+\(C_0(\sqrt{Nk}+D')\log^p(2N)\) for a fixed integer \(p\ge1\).
+Let \(\ell\) be the spacing between successive attachments to a
+shared chain and \(R\) the length of each path segment. Set
+\begin{equation}\label{eq:length}
+                  \ell=\lambda^{p+2},\qquad R=16T\ell .
+\end{equation}
+Retain the original digraph. At the host \(o\) of the binary
+root create sources \(w_1,\ldots,w_k\). For each \(z\in S_i\)
+make a private directed path of length \(hR\) starting at
+\(w_i\), followed by one arc into \(z\). Split the path into
+\(h\) directed segments of \(R\) arcs, one per connection on
+the binary root-to-leaf route for \(z\). Host their junctions
+at the corresponding binary-tree nodes. Segments using the
+same connection form a \emph{bundle}. We call each segment a
+lane and number its positions \(0,\ldots,R\).
+
+For each bundle add one chain \(p_0,p_\ell,\ldots,p_R\), with
+both arcs between each consecutive pair. At every multiple
+\(j\) of \(\ell\), add an arc from position \(j\) of every lane
+in this bundle into \(p_j\). Suppress duplicate arcs. The chain
+has no arcs back into the lanes. The vertices \(p_0,p_R\)
+are hosted at the two ends of the connection.
+Figure~\ref{fig:bundle} shows two lanes of a bundle.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm,>=Stealth,font=\small,
+  lane/.style={->,draw=black!75,line width=.75pt},
+  joint/.style={circle,fill=black!75,inner sep=1.8pt},
+  attach/.style={->,draw=black!60,line width=.6pt},
+  chain/.style={<->,draw=teal!80!black,line width=.9pt},
+  port/.style={rounded corners=2pt,draw=teal!80!black,fill=teal!5,
+    inner xsep=5pt,inner ysep=3pt}]
+  \node[left] at (-.25,1.15) {Lane to \(z\)};
+  \node[left,teal!80!black] at (-.25,0) {Shared chain};
+  \node[left] at (-.25,-1.15) {Lane to \(z'\)};
+  \foreach \x/\id/\lab in {1.5/a/{j-\ell},5/b/{j},8.5/c/{j+\ell}}{
+    \node[port] (\id) at (\x,0) {\(p_{\lab}\)};
+    \node[joint] (top\id) at (\x,1.15) {};
+    \node[joint] (bot\id) at (\x,-1.15) {};
+    \draw[attach] (top\id) -- (\id);
+    \draw[attach] (bot\id) -- (\id);
+  }
+  \foreach \name/\height in {top/1.15,bot/-1.15}{
+    \draw[lane] (0,\height) -- (\name a);
+    \draw[lane] (\name a) -- (\name b);
+    \draw[lane] (\name b) -- (\name c);
+    \draw[lane] (\name c) -- (10,\height);
+  }
+  \node[above] at (3.25,1.15) {\(\ell\) arcs};
+  \node[above] at (6.75,1.15) {\(\ell\) arcs};
+  \draw[chain] (a) -- (b);
+  \draw[chain] (b) -- (c);
+  \node at (.15,0) {\(\cdots\)};
+  \node at (9.85,0) {\(\cdots\)};
+\end{tikzpicture}
+\caption{A bundle in the auxiliary graph. Each lane feeds into
+the shared chain every \(\ell\) steps. One chain edge spans
+\(\ell\) lane positions. The chain shortens communication paths
+without giving a directed path from one lane to another.}
+\label{fig:bundle}
+\end{figure}
+
+Add an arc from the original vertex at each of these two hosts
+into the corresponding chain endpoint. These arcs keep the
+communication diameter small. Once a walk enters a chain it
+cannot leave it. Thus a path from \(w_i\) to an original vertex
+must first traverse a private path to some \(z\in S_i\), giving
+\begin{equation}\label{eq:aux-distance}
+          d_{\rm aux}(w_i,v)=hR+1+\min_{z\in S_i} d(z,v)
+                            \quad (v\in V).
+\end{equation}
+Ignoring directions, every lane position is within \(\ell+1\)
+steps of a chain, and either end of the chain is within \(R/\ell\)
+further steps. Each endpoint is adjacent to its original host.
+Hence the communication network is connected and has diameter
+\(D'=O(D+\ell+R/\ell)=O(T)\).
+
+There are \(q\) private paths and \(O(q)\) chains. In the case
+under consideration \(q\ge2\), so \(\sigma=\ceil{m/b}\ge2\)
+and \(m>b\). Thus \(T<n\) and
+\[
+ q\le \sigma\le 2m/b\le 4n/(bT),\qquad
+ N=O(n+qhR)=O\bigl(n+n\lambda^{p+3}/b\bigr)=O(n).
+\]
+Here \(b=\ceil{n^{1/7}}\). Since \(k=O(b\lambda)\), the
+algorithm finishes in \(O(T\lambda^{p+1/2})=o(R)\) rounds with
+high probability. It suffices to simulate \(R/4\) virtual rounds
+for all sufficiently large \(n\). Bounded sizes may be solved
+directly.
+
+\paragraph{Simulating one bundle.}
+All vertices know \(N\) from the public construction. Give
+simulated vertices distinct \(O(\log n)\)-bit IDs, using type
+tags and the appropriate original ID, site index, tree position
+or path coordinate. Each host thus knows the IDs
+and incident arcs of its local vertices. For any connection,
+the initial data for the interiors of its lanes and chain are
+public. Only its endpoint hosts simulate positions \(0,R\),
+where the lanes meet other parts of the graph. First suppose
+that the processors share the random tapes for the simulation.
+
+Index the processors on the physical connection by
+\(0,\ldots,f\). If \(f=0\), the simulation is local. Otherwise
+\(f\ell\le D_0\ell\le R/16\). After virtual round \(t\),
+processor \(x\) maintains every lane and chain state at positions
+in the interval
+\[
+          I_x(t)=[R/8+t+x\ell,\;7R/8-t+x\ell],
+\]
+extended to \(0\) at the left host and to \(R\) at the right
+host. For \(0\le t\le R/4\) all intervals contain \(R/2\).
+No interior processor needs an endpoint state at time zero.
+
+To update from \(t\) to \(t+1\), each processor drops one
+position at each unextended end. Its old interval therefore
+contains all senders at the same or an adjacent position.
+This covers every lane arc and every attachment to the chain.
+The endpoint hosts handle outside attachments locally.
+
+Only a chain edge can cross a boundary of the old interval
+and send into the new one (Figure~\ref{fig:boundary}).
+There is at most one such edge per boundary, since chain
+positions are spaced \(\ell\) apart.
+The neighboring processor simulates its sender, since its
+interval extends \(\ell\) positions farther on that side or
+reaches the endpoint. This proves the invariant by induction.
+One message per direction on each physical link suffices for
+the whole bundle, regardless of the number of lanes.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[diameter sketch]
+  % Close-up of the right boundary at two adjacent interior processors.
+  \foreach \x/\pos in {2.2/j,4.4/{c-1},5.5/c,8.8/{j+\ell},12.1/{c+\ell}}{
+    \draw[black!26,densely dashed] (\x,.25)--(\x,-3.42);
+    \node[above] at (\x,.25) {\(\pos\)};
+  }
+  \foreach \y/\endpos/\index/\ink in
+    {0/12.1/{I_{x+1}(t)}/pathrust,-.65/5.5/{I_x(t)}/black,
+     -1.3/4.4/{I_x(t+1)}/pathteal}{
+    \node[anchor=east] at (-.1,\y) {\(\index\)};
+    \draw[\ink,densely dotted,thick] (.22,\y)--(.8,\y);
+    \draw[\ink,line width=1.2pt] (.8,\y)--(\endpos,\y);
+    \draw[\ink,thick] (\endpos,\y) ++(0,-.12)--++(0,.24);
+  }
+  \node[anchor=east] at (-.1,-2.25) {Lane};
+  \draw[black!40] (.8,-2.25)--(11.5,-2.25);
+  \draw[unit arrow,pathteal] (5.5,-2.25)--(4.4,-2.25);
+  \foreach \x in {1.1,2.2,...,11} \node[port dot] at (\x,-2.25) {};
+  \node[above,pathteal] at (4.95,-2.16) {local};
+  \node[anchor=east] at (-.1,-3.35) {Chain};
+  \draw[black!40] (.8,-3.35)--(2.2,-3.35) (8.8,-3.35)--(11.5,-3.35);
+  \draw[unit arrow,pathrust] (8.8,-3.35)--
+    node[above=2pt,fill=white]{one message from \(x+1\)}(2.2,-3.35);
+  \node[port dot,label=below:{\(p_j\)}] at (2.2,-3.35) {};
+  \node[port dot,label=below:{\(p_{j+\ell}\)}] at (8.8,-3.35) {};
+\end{tikzpicture}
+\caption{Right endpoints of three simulation intervals, with
+\(c=\max I_x(t)\). Arrows show messages sent toward the left.
+Processor \(x\) already knows the lane state at \(c\) needed to
+update \(c-1\). The chain sender at \(j+\ell>c\) lies outside
+its old interval, but inside the interval of processor \(x+1\).}
+\label{fig:boundary}
+\end{figure}
+
+All other new edges are local. The original graph adds
+\(O(1)\) messages per link per round. The routing bound therefore gives
+\(O(\log q)\) physical rounds per simulated round. At the
+original vertices subtract \(hR+1\) from each label
+in~\eqref{eq:aux-distance}. The total cost is \(\soft(T)\).
+
+\paragraph{Consistent randomness.}
+Several processors may simulate the same vertex. They must use
+the same random tape for it. We adapt Newman's sampling
+argument~\cite{Newman} to achieve this with private coins and
+one broadcast of \(O(\log n)\) bits.
+
+Fix the public parameters, including \(N,k\), a common upper
+bound \(O(T)\) on \(D'\), the ID and message lengths, and the
+timeout \(R/4\). There are at most \(2^{\mathrm{poly}(N)}\)
+allowed labeled inputs, counting all graphs with connected
+communication network within the diameter bound and all
+assignments of sources.
+Fixing the random tapes by vertex ID gives deterministic local
+response tables through the timeout. These range over a finite
+set since local inputs and message histories are finite, and
+outputs can be restricted to valid integers, \(+\infty\) or failure.
+
+Choose the confidence of the extended algorithm so that
+its error, including a timeout, is at most \(N^{-c-2}\).
+For a fixed input, the fraction of failures among \(M\)
+independent samples of the joint response tables exceeds
+\(N^{-c}\) with probability at most
+\(\exp(-\Omega(MN^{-2c}))\) by Hoeffding's inequality.
+A union bound gives a list of polynomial length \(M\) with
+failure fraction at most \(N^{-c}\) on every allowed input.
+
+All physical processors can find the same such list by
+enumerating finite response tables in a fixed order and
+checking every allowed input locally. Only correctness through
+the timeout matters, so the enumeration can use all deterministic
+tables of the prescribed format. This uses unrestricted local
+computation. Broadcasting a uniformly random list index costs
+\(O(D)\) rounds and makes every copy use the same responses.
+\end{proof}
+
+\subsection{Dependence on the shortest-path running time}\label{sec:oracle}
+
+Table~\ref{tab:oracle} separates the cost of shortest paths
+from the other communication. We retain the batch sizes chosen
+for the square-root hypothesis. Specifically, let
+\(\Tkssp(n,k)\) be a known bound such that exact distances from
+at most \(k\) sources take \(\soft(\Tkssp(n,k)+D')\) rounds with
+high probability on strongly connected unweighted digraphs
+with \(O(n)\) vertices and communication diameter \(D'\).
+The linear allowance in the graph size covers all auxiliary
+graphs. We round source counts up to integers.
+
+\begin{table}[ht]
+\centering
+\renewcommand{\arraystretch}{1.24}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Guarantee & General \(k\)-SSP bound & Under the hypothesis\\
+\midrule
+\(3/2+\eps\) with floor, or \(5/3\)
+ & \(\soft_\eps(\Tkssp(n,n^{1/5})+n^{3/5}+D)\) & \(\soft_\eps(n^{3/5}+D)\)\\
+\(7/4\)
+ & \(\soft(\Tkssp(n,n^{1/7})+n^{4/7}+D)\) & \(\soft(n^{4/7}+D)\)\\
+\bottomrule
+\end{tabular}
+\caption{The two algorithms at their fixed batch sizes.
+Substituting \(\Tkssp(n,k)=\sqrt{nk}\) gives the last column.
+Taking \(\eps=1/6\) gives stretch \(5/3\) without rounding.}
+\label{tab:oracle}
+\end{table}
+
+For the two intermediate algorithms, set the budget in
+Section~\ref{sec:sample} to
+\[
+               T=b^{j+1}+D_0+\ceil{\Tkssp(n,b)} .
+\]
+If the proposed budget exceeds \(n\), we can compute the
+diameter exactly. Otherwise the increase in \(T\) can only
+decrease \(m\) and \(\sigma\), and short scales still cost
+\(\soft_\eps(T)\) rounds. Split each request for \(\soft(b)\)
+sources into polylogarithmically many batches of size at most
+\(b\). For group distances, split the groups between batches
+and keep each group intact.
+
+In the simulation, choose \(p\) in~\eqref{eq:length} to cover the
+logarithmic factors of the new bound. The same estimate
+\(q\le 4n/(bT)\) for \(q\ge2\) keeps \(N=O(n)\) despite the longer
+paths. Since \(D'=O(T)\), each batch takes \(O(T\lambda^p)=o(R)\)
+virtual rounds. This proves Table~\ref{tab:oracle}.
+
+For the outer ranges, exact diameter takes \(O(n+D)\)
+rounds unconditionally (Section~\ref{sec:prelim}), and the
+standard stretch-two algorithm uses two single-source searches
+in \(\soft(\Tkssp(n,1)+D)\) rounds.
+
+\section{Lower bounds for the outer ranges}\label{sec:outer}
+
+This section proves the two outer rows of
+Table~\ref{tab:tradeoff} and the additive communication term.
+Throughout the lower bounds, algorithms may use public randomness
+and need only return a correct estimate at one designated vertex
+with probability at least \(2/3\). To quantify robustness, we say
+that an estimate has stretch \(\rho\) and additive error \(E\ge0\)
+if
+\begin{equation}\label{eq:estimate}
+                   \Delta/\rho-E\le X\le\Delta .
+\end{equation}
+Thus \(E=0\) recovers~\eqref{eq:stretch}, and a lower bound for
+\(E=1\) also applies to the floor guarantee.
+
+\subsection{Stretches below five thirds}
+
+We use the graph of Grossman, Khoury and Paz~\cite[Section~3,
+Lemmas~13--14]{GKP}. For \(p=\floor{n/8}\), their construction
+has \(8p\) vertices and takes two Boolean \(p\times p\) matrices
+as input. Disjoint inputs give diameter three. A common one
+gives diameter at least five. We record the two details needed
+to apply this gap at every sufficiently large \(n\).
+
+Fix the first row and column of both matrices to zero. Each
+side consists of \(p\) four-vertex cliques.
+In the notation of~\cite{GKP}, the fixed entries give a walk
+\(a_i^1,a_1^2,a_1^1,a_j^2\) between the \(A\)-vertices of
+any two opposite cliques. Hence all distances between sides
+are at most five. Within either side the \(C\)-vertices form
+a clique and give distances at most three. Add the remaining
+\(n-8p\) vertices as copies of \(s_1\) with its three public
+neighbors. This preserves distances between old vertices and
+puts any two copies at distance two.
+
+In the partition of~\cite[Theorem~4]{GKP}, Bob simulates the
+\(B\)-vertices and Alice simulates all others, including the
+copies. Only \(O(p)\) public edges cross this partition.
+Replacing each edge by opposite arcs preserves both distances
+and the simulation. A \(T\)-round algorithm at stretch
+\(\rho<5/3\) therefore decides disjointness on \((p-1)^2\)
+bits using \(O(Tp\log n+1)\) bits of communication.
+The randomized lower bound~\cite{KS,Razborov} gives
+\(T=\Omega(n/\log n)\).
+
+\subsection{A finite diameter gap from reachability}
+
+Ancona et al.~\cite[Theorem~8]{Ancona} prove a lower bound of
+\(\widetilde\Omega(\sqrt n+D)\) for any finite approximation
+factor on general digraphs. Their proof (Theorem~1.8 of the
+full version) distinguishes finite from infinite diameter.
+We use the completion of Section~\ref{sec:completion} to obtain
+the same exponent for fixed stretch when both diameters are
+finite.
+
+\begin{lemma}[A finite gap for every fixed stretch]\label{lem:reach}
+For every fixed \(\rho\ge1\), a randomized \(\rho\)-approximation
+requires \(\Omega_\rho(\sqrt n/\log n)\) rounds on some strongly
+connected \(n\)-vertex graphs with \(D=O(\log n)\). This remains
+true with an additive error of one.
+\end{lemma}
+\begin{proof}
+Start from directed \(s\)-to-\(t\) reachability in an unweighted
+\(N\)-vertex graph \(G\) of communication diameter
+\(D_G=O(\log N)\). Manoharan and Ramachandran~\cite[Lemma~3]{MR}
+derive an \(\Omega(\sqrt N/\log N)\)-round lower bound from the
+subgraph connectivity lower bound of Das Sarma et al.~\cite{DSH}.
+
+Form the completion \(G_M\) of Lemma~\ref{lem:completion} at \(s\)
+with \(M=\ceil{8\rho N}\), and add two local arcs
+\[
+                        a_s\to s,\qquad t\to b_t .
+\]
+These arcs let a walk from \(a_s\) to \(b_s\) bypass the
+length-\(M\) path exactly when \(s\) reaches \(t\) in \(G\).
+
+If \(s\) reaches \(t\), any vertex reaches \(a_s\) in at most
+\(D_G+1\) steps. A walk can then enter \(s\), follow an original
+path to \(t\), exit to \(b_t\) and reach any destination in at
+most \(D_G+1\) more steps from \(b_t\). Thus
+\[
+                  \Delta\le N+2D_G+3\le 4N
+\]
+for \(N\ge2\). If \(s\) cannot reach \(t\), consider a walk
+from \(s\) to \(b_s\). Before its first visit to the \(b\)-copy,
+the walk can return from the \(a\)-copy to the original graph
+only at \(s\). It cannot reach \(t\), so it must traverse the
+entire added path. Hence \(\Delta\ge M\) and
+\(\Delta/\rho-1>4N\). The two ranges of estimates are disjoint
+even for \(E=1\). In both cases the communication diameter is
+at most \(D_G+4\), and one round costs \(O(1)\) rounds on \(G\).
+This simulation is unconditional.
+
+For arbitrary sufficiently large \(n\), take a hard size
+\(N=\Theta_\rho(n)\) small enough that \(3N+M-1\le n\).
+Such sizes are available within constant factors. In the
+subgraph connectivity construction~\cite[Theorem~5.1 and
+Section~5.2 of the full version]{DSH}, binary trees of depth
+\(p\) with bandwidth \(\Theta(p)\) give sizes
+\(\Theta(4^p p^2)\) and lower bounds \(\Omega(2^p)\).
+The directed reduction~\cite[Lemma~3]{MR} uses only a constant
+number of copies. Place each padding vertex \(z\) at \(s\)
+with \(b_s\to z\to a_s\). Both distance arguments still apply.
+Constant repetition can reduce the error to the constant in
+the reachability bound. Broadcasting one output bit, if needed,
+costs \(O(D_G)\) additional rounds.
+\end{proof}
+
+\subsection{The additive communication term}
+
+\begin{lemma}[Locality]\label{lem:locality}
+For each fixed \(\rho\ge1\) and all sufficiently large
+\(H\le n-1\), there are strongly connected graphs with
+\(D\le H\) requiring \(\Omega_\rho(H)\) rounds. The claim
+allows an additive error of one.
+\end{lemma}
+\begin{proof}
+Take a bidirected path from a designated vertex \(w\) to \(v\)
+of length \(h=\floor{H/(4\rho)}\). At \(v\) attach
+\(m=\floor{H/2}\) vertices \(z_1,\ldots,z_m\). Add the directed
+path \(v\to z_1\to\cdots\to z_m\) and all arcs \(z_i\to v\).
+Attach any remaining vertices as bidirected leaves at \(v\).
+In the second input add every arc \(v\to z_i\).
+
+The two communication graphs coincide and have diameter
+\(h+1\le H\). In the first input \(d(v,z_m)=m\). In the
+second the directed diameter is \(h+1\). Since
+\(m/\rho-1>h+1\) for large \(H\), the admissible estimates
+are disjoint. With identical IDs and coupled random coins,
+the views at \(w\) agree for fewer than \(h\) rounds. The same
+output distribution cannot succeed with probability \(2/3\)
+on both inputs.
+\end{proof}
+
+\section{The two grid lower bounds}\label{sec:lower}
+
+It remains to prove the middle two rows of
+Table~\ref{tab:tradeoff}. Both constructions are strongly connected.
+By varying the length of the directed paths we can prescribe the
+order of the diameter and allow a growing additive error
+in~\eqref{eq:estimate}. We present the construction for stretches
+below two first, since it uses the simpler grid.
+
+\begin{theorem}[Stretches below two]\label{thm:main}
+Fix \(0<\varepsilon\le1\). For all sufficiently large \(n\), any randomized
+\((2-\varepsilon)\)-approximation to directed diameter requires
+\begin{equation}\label{eq:main}
+          \Omega_\varepsilon\!\left(\frac{n^{4/7}}{\log^{6/7}n}\right)
+\end{equation}
+rounds in the worst case, even with \(D=O(\log n)\) and
+\(E=n^\alpha\) for any fixed \(0\le\alpha<4/7\).
+
+More generally, for any \(L=L(n)\to\infty\) with \(L\le n\),
+there are instances with \(D=O(\log n)\) and
+\(\Delta=\Theta_\varepsilon(L)\) requiring
+\begin{equation}\label{eq:scale}
+          \Omega_\varepsilon\!\left(
+          \min\left\{L,\frac{n^{2/3}}{L^{1/6}\log n}\right\}\right)
+\end{equation}
+rounds, even with \(E=o(L)\).
+\end{theorem}
+
+\begin{theorem}[Stretches below seven fourths]\label{thm:tight}
+Fix \(0<\varepsilon\le3/4\). For all sufficiently large \(n\), any randomized
+\((7/4-\varepsilon)\)-approximation to directed diameter requires
+\begin{equation}\label{eq:tight}
+                n^{3/5}\exp\!\bigl(-O_\varepsilon(\sqrt{\log n})\bigr)
+\end{equation}
+rounds in the worst case, even with \(D=O(\log n)\) and
+\(E=n^\alpha\) for any fixed \(0\le\alpha<3/5\).
+
+More generally, for any \(L=L(n)\to\infty\) with \(L\le n\),
+there are instances with \(D=O(\log n)\) and
+\(\Delta=\Theta_\varepsilon(L)\) requiring
+\begin{equation}\label{eq:tightscale}
+    \min\{L,n^{3/4}L^{-1/4}\}
+          \exp\!\bigl(-O_\varepsilon(\sqrt{\log n})\bigr)
+\end{equation}
+rounds, even with \(E=o(L)\).
+\end{theorem}
+
+In particular, \(\eps=1/4\) in Theorem~\ref{thm:main} gives
+the lower bound at stretch \(7/4\), and \(\eps=1/12\) in
+Theorem~\ref{thm:tight} gives the one at \(5/3\). Both bounds
+survive rounding down. We use fresh parameters for the rest of
+the paper.
+
+\subsection{From row intersections to diameter}
+
+Let \([q]=\{1,\ldots,q\}\) and let \(\Tr\subseteq[q]^2\) contain
+at least six points. Alice and Bob hold Boolean matrices \(A,B\)
+indexed by \(\Tr\times[m]\), with \(m\ge2\). Each \emph{point} of
+the grid indexes one \emph{row} of the matrices. Row \(i\) is
+\emph{good} if \(A_{ij}=B_{ij}=1\) for some \(j\), and \emph{fails}
+otherwise. The parties must decide whether every row is good,
+that is, compute
+\[
+    \mathrm{Tribes}_{|\Tr|,m}(A,B)
+        =\bigwedge_{i\in\Tr}\ \bigvee_{j=1}^{m}(A_{ij}\wedge B_{ij}).
+\]
+Jayram, Kumar and Sivakumar~\cite{JKS} proved the linear randomized
+communication lower bound for Tribes. We use the rectangular form
+of Watson~\cite[Theorem~1]{Watson}, which gives
+\(\Omega(|\Tr|m)\) bits for success probability \(2/3\).
+The advantage condition holds since \((2/3-1/2)|\Tr|\ge1\).
+
+The starting point is the directed \(k\)-SSP construction of
+Manoharan and Ramachandran~\cite[Section~6.1.1, Lemmas~11--12
+of the full version]{MRDSO}. A long path represents each matrix
+column \(j\). Alice controls the entrances and Bob the exits.
+For each row \(i\), a designated pair is at finite distance
+precisely when the row is good. Computing all the designated
+distances reveals every row's status.
+
+For diameter we need a single number that reveals whether
+\emph{any} row fails. We must also keep the graph strongly
+connected and bound the distances between all other ordered
+pairs, including vertices inside the long paths.
+To state the gap, fix integers \(2\le h<P\le2h\), a power of two
+\(\ell\ge2\) and an integer \(W\ge\ell\). We arrange the graph
+in \(\ell\) \emph{physical columns}, distinct from the \(m\)
+matrix columns. Only the first and last physical columns contain
+private arcs. For each row \(i\) we construct a pair \(x_i,y_i\)
+at distance
+\begin{equation}\label{eq:gridgap}
+ d(x_i,y_i)=
+ \begin{cases}
+   \Sq=(2h+1)W+2h+2+\ell &\text{if \(i\) is good},\\
+   \Fq=(2P+1)W+2P+2 &\text{if \(i\) fails}.
+ \end{cases}
+\end{equation}
+The diameter will equal \(\max_i d(x_i,y_i)\). Thus Tribes is
+true exactly when \(\Delta=\Sq\), and a single failed row makes
+\(\Delta=\Fq\). For our target stretch \(\rho\) we need
+\(\Fq/\rho-E>\Sq\). We choose \(h,P\) so that
+\begin{equation}\label{eq:h}
+                  \delta=2P+1-\rho(2h+1)>0
+\end{equation}
+and then take \(W\) sufficiently large compared with \(\ell\).
+This leaves room for any \(E=o(W)\).
+
+\subsection{How the grids give the two exponents}
+
+A separate long path for each input bit would use too many
+vertices. We instead use \(O(qm)\) long paths, called
+\emph{bridges}, for up to \(q^2m\) input bits. Each bridge
+serves one matrix column \(j\) and a class of rows. A walk may
+enter using \(A_{ij}\) and leave using \(B_{kj}\). Our main
+task is to ensure that a crossing can shorten the distance for
+row \(v\) only if \(i=k=v\).
+
+We first describe an abstract graph of \emph{states}
+(Section~\ref{sec:states}). Traversing a state will cost \(W\)
+arcs. In this graph every pair of designated endpoints has a
+route of at most \(2P\) transitions. When all rows are good,
+\(2h\) transitions suffice. Each transition costs one arc,
+except that crossing a bridge costs an additional \(\ell\)
+arcs. A route of \(r\) transitions visits \(r+1\) states, which
+explains the coefficients of \(W\) in~\eqref{eq:gridgap}.
+
+The two grids in Section~\ref{sec:grids} trade the size of the
+state space against the gap. The full grid takes \(P=2h\).
+Its limiting ratio \((2P+1)/(2h+1)=2-1/(2h+1)\) approaches two,
+and it uses \(O(hq^3)\) states. The second grid reduces the state
+count to \(O(hq^2\log q)\) by assigning different roles to
+horizontal and vertical lines. The additional bridges this
+requires can be shared along diagonals after we delete some
+points. For an integer \(d\ge1\), take \(h=4d+1\) and \(P=2h-d\).
+The limiting ratio is then
+\begin{equation}\label{eq:ratios}
+ \frac{2P+1}{2h+1}=\frac{14d+5}{8d+3}
+         =\frac74-\frac{1}{4(8d+3)}.
+\end{equation}
+For example, \(d=1\) gives \(\Sq=11W+12+\ell\) and
+\(\Fq=19W+20\). For \(W\ge4\ell\) this yields
+\(\Fq-\tfrac53\Sq\ge W/4\).
+
+To see the exponents, ignore subpolynomial factors and fix the
+stretch. Balance the number of bridges, \(O(qm)\), against the
+number of states, and take \(W,\ell\) of order \(q^2m\).
+On the full grid, \(m=q^2\) gives \(q^4\) input bits per party
+and \(\Theta(q^7)\) vertices. On the second grid, \(m=q\) gives
+\(q^{3-o(1)}\) bits and \(q^{5+o(1)}\) vertices.
+Section~\ref{sec:physical} proves the exact diameter gap, and
+Section~\ref{sec:parameters} converts these bit counts into
+round bounds.
+
+\section{States, routes and potentials}\label{sec:states}
+
+A walk can combine parts of many intended routes. To control
+such walks we assign each state \(x\) an integer \emph{profile}
+\(f_x\) with one coordinate for each row \(v\in\Tr\). For every
+ordinary transition \(x\to y\) we require
+\begin{equation}\label{eq:step}
+               f_y(v)\le f_x(v)+1\qquad(v\in\Tr).
+\end{equation}
+For bridge crossings we need this inequality only on failed
+rows. If the start and end for row \(i\) differ by \(2P\) in
+coordinate \(i\), then every route between them takes at least
+\(2P\) transitions whenever \(i\) fails. This argument applies
+even to walks that switch rows repeatedly.
+
+\paragraph{Start and end states.}
+A \emph{carrier} is a subset of \(\Tr\). Each grid specifies
+its carriers and assigns each carrier \(R\) two integer magnitudes
+\(a,b\in[1,P]\). Create a start and an end with profiles
+\[
+             -a\ind_R\qquad\text{and}\qquad b\ind_R,
+\]
+respectively. Every singleton \(\{i\}\) is a carrier with
+magnitude \(P\) on both sides. Denote its start and end by
+\(s_i,t_i\), so \(f_{t_i}(i)-f_{s_i}(i)=2P\).
+A single state \(0\) of profile zero serves as both a start
+and an end. We call the starts and ends \emph{boundary states}.
+
+\paragraph{Access to internal states.}
+The diameter bound must also hold for vertices inside a route.
+For each state \(x\) we choose a start \(l(x)\) and an end
+\(u(x)\) satisfying the pointwise inequalities
+\begin{equation}\label{eq:bounds}
+              f_{l(x)}\le f_x\le f_{u(x)} .
+\end{equation}
+In the physical graph a walk can leave \(x\) for \(l(x)\) or
+enter \(x\) from \(u(x)\) without increasing any profile
+coordinate. For a start choose itself and zero, and for an end
+choose zero and itself. For auxiliary states we enclose the
+negative and positive supports in carriers of sufficient
+magnitude. A zero coefficient needs only the zero state.
+
+\subsection{Routes through zero and between disjoint carriers}
+
+A start of magnitude \(a\) on \(R\) reaches zero in \(a\) ordinary
+transitions. At time \(t\) its profile is \(-(a-t)\ind_R\) for
+\(0\le t\le a\). Similarly, zero reaches an end of magnitude \(b\)
+on \(S\) along the profiles \(t\ind_S\), \(0\le t\le b\).
+Concatenating the routes costs \(a+b\le2P\) transitions.
+Whenever \(a+b\le2h\), this already meets the shorter target.
+This includes every pair with a zero endpoint.
+
+For \(a+b>2h\), we have to overlap the two changes in profile.
+Write \(z_+=\max\{z,0\}\) and set
+\[
+             \lambda_t=(a-t)_+,\qquad \mu_t=(b-2h+t)_+.
+\]
+The first coefficient decreases as early as possible, and the
+second increases as late as possible. If \(R\cap S=\varnothing\),
+use the public route
+\begin{equation}\label{eq:public}
+      f_t=-\lambda_t\ind_{R_t}+\mu_t\ind_{S_t},
+                      \qquad 0\le t\le2h,
+\end{equation}
+where \(R_t\) expands monotonically from \(R\), \(S_t\)
+shrinks monotonically to \(S\), and \(R_t\cap S_t=\varnothing\).
+Section~\ref{sec:grids} specifies the sets. Enlarging the negative
+support or shrinking the positive support can only decrease a
+coordinate. On an unchanged support the signed coefficient
+increases by at most one per step. Thus~\eqref{eq:step} holds.
+
+Expanding and shrinking the supports lets different routes
+share states. For fixed endpoint types and time, identify
+internal states with the same displayed supports and enclosing
+carriers. Include the ordinary transitions of every prescribed
+route. Since~\eqref{eq:step} is a condition on a single edge,
+it remains valid after these identifications.
+
+\subsection{Intersecting carriers and shared bridges}
+
+When \(a+b>2h\) and \(R\cap S\ne\varnothing\), a route of
+\(2h\) transitions must violate~\eqref{eq:step} somewhere on
+each coordinate of \(R\cap S\). In both constructions the
+intersection is a single point \(i\). We allow a violation at
+the middle transition precisely when row \(i\) is good.
+
+Fix the ordered types of the two carriers, and write \(R_i,S_i\)
+for the corresponding pair at \(i\). Partition the rows into
+classes \(C\) satisfying
+\begin{equation}\label{eq:cross}
+     R_i\cap S_k=\varnothing
+                  \qquad(i,k\in C,\ i\ne k).
+\end{equation}
+This condition separates the rows even when they use the same
+bridge. Put \(R_C=\bigcup_{i\in C} R_i\) and
+\(S_C=\bigcup_{i\in C} S_i\). Then
+\(R_i\cap S_C=R_C\cap S_i=\{i\}\). To provide public access to
+a bridge, let \(p=(a-h)_+\), \(s=(b-h)_+\), and choose a start
+\(l_C\) and an end \(u_C\) satisfying
+\begin{equation}\label{eq:carriers}
+       f_{l_C}\le-p\ind_{R_C},\qquad s\ind_{S_C}\le f_{u_C}.
+\end{equation}
+The enclosing carrier on either side may be larger than its
+union. We use this freedom in Section~\ref{sec:dense}.
+
+Before the crossing we keep the negative support \(R_i\)
+of the intended start and allow a positive contribution from
+all possible exits outside \(R_i\). After the crossing we make
+the symmetric choice. The resulting profiles are
+\begin{equation}\label{eq:private}
+ f_t=
+ \begin{cases}
+  -\lambda_t\ind_{R_i}+\mu_t\ind_{S_C\setminus R_i} & 0\le t<h,\\
+  -\lambda_t\ind_{R_C\setminus S_i}+\mu_t\ind_{S_i} & h\le t\le2h .
+ \end{cases}
+\end{equation}
+Use the prescribed start and end at the two extremes.
+Keep the other states separate for each type pair, row and time.
+Within each piece of~\eqref{eq:private}, add ordinary transitions
+between successive states. The signed supports are disjoint and
+constant within a piece, so~\eqref{eq:step} holds. In the prefix
+the original start and \(u_C\) satisfy~\eqref{eq:bounds} since
+\(\mu_t\le s\). In the suffix use \(l_C\) and the original end
+since \(\lambda_t\le p\).
+
+Write \(U_i,V_i\) for the states at times \(h-1,h\).
+For this type pair, give each class \(C\) one bridge per matrix
+column \(j\). Row \(i\in C\) can enter from \(U_i\) if
+\(A_{ij}=1\) and exit to \(V_i\) if \(B_{ij}=1\).
+A good row can therefore complete its own route. A walk may
+also enter from \(U_i\) and exit to \(V_k\) for a different
+row \(k\), as in Figure~\ref{fig:bridge}. The physical graph
+will also allow public entry from \(u_C\) and public exit to
+\(l_C\). The next lemma covers all four possibilities.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm,>=Stealth,
+  dot/.style={circle,inner sep=1.5pt,fill=black!45},
+  gate/.style={circle,fill=white,draw=black!65,inner sep=3pt,font=\small},
+  way/.style={->,line width=.75pt,draw=black!70},
+  lab/.style={font=\small,fill=white,inner sep=1pt}]
+  \definecolor{column}{RGB}{12,105,119}
+  \definecolor{row}{RGB}{163,72,18}
+  \draw[column!20,line width=9pt,line cap=round] (1.44,0)--(1.44,2.16);
+  \draw[row!23,line width=9pt,line cap=round] (0,1.44)--(2.16,1.44);
+  \foreach \x in {0,.72,1.44,2.16}
+    \foreach \y in {0,.72,1.44,2.16} \node[dot] at (\x,\y) {};
+  \node[dot,fill=column,inner sep=2.5pt,label=left:\(i\)] at (1.44,1.44) {};
+  \node[dot,fill=column,inner sep=2.5pt,label=left:\(k\)] at (1.44,.72) {};
+  \node[above,column] at (1.44,2.22) {\(C\)};
+  \node[right,row] at (2.25,1.44) {\(S_i\)};
+  \node[gate] (u) at (4.2,2.05) {\(U_i\)};
+  \node[gate] (w) at (4.2,.11) {\(U_k\)};
+  \node[gate,draw=column] (l) at (6.6,1.08) {\(b_0\)};
+  \node[gate,draw=column] (r) at (9.3,1.08) {\(b_{\ell-1}\)};
+  \node[gate] (v) at (11.7,2.05) {\(V_i\)};
+  \node[gate] (z) at (11.7,.11) {\(V_k\)};
+  \draw[way] (u)--node[lab,above=2pt]{\(A_{ij}\)}(l);
+  \draw[way] (w)--node[lab,below=2pt]{\(A_{kj}\)}(l);
+  \draw[way,column] (l)--node[above,font=\small]{\(\ell-1\) arcs}(r);
+  \draw[way] (r)--node[lab,above=2pt]{\(B_{ij}\)}(v);
+  \draw[way] (r)--node[lab,below=2pt]{\(B_{kj}\)}(z);
+  \node[column,font=\small] at (7.9,.49) {Bridge for \(C,j\)};
+\end{tikzpicture}
+\caption{A bridge shared by point-to-line routes. The vertical
+class \(C\) meets the horizontal end line \(S_i\) only at \(i\).
+An entry for \(i\) may lead to an exit for \(k\). Only an exit
+for \(i\) can raise coordinate \(i\) by more than one, and this
+requires \(A_{ij}=B_{ij}=1\). Public access arcs are omitted.}
+\label{fig:bridge}
+\end{figure}
+
+\begin{lemma}[Crossings of a shared bridge]\label{lem:bridge}
+For \(i,k\in C\) and any row \(v\),
+\[
+          f_{V_k}(v)\le f_{U_i}(v)+1
+               \qquad\text{unless }i=k=v .
+\]
+Consequently, every crossing enabled by the input bits satisfies
+the comparison on every failed row. For public entries and exits,
+\[
+       f_{l_C}\le f_{U_i}+1,\qquad f_{V_k}\le f_{u_C},
+                \qquad f_{l_C}\le f_{u_C}.
+\]
+\end{lemma}
+\begin{proof}
+The only way to have \(v\in R_i\cap S_k\) is \(i=k=v\),
+by~\eqref{eq:cross}. Such a crossing requires both bits in
+row \(v\) to equal one in the same matrix column. For all other
+coordinates, substituting \(t=h-1,h\) in~\eqref{eq:private}
+gives
+\[
+\begin{array}{c|cc}
+   & f_{U_i}(v) & f_{V_k}(v)\\ \hline
+ v\in R_i\setminus S_k & -(a-h+1)_+ & -p\\
+ v\in S_k\setminus R_i & (s-1)_+ & s\\
+ v\notin R_i\cup S_k & \ge0 & \le0
+\end{array}
+\]
+The increase is at most one in each case.
+For a public exit use \(f_{l_C}\le-p\ind_{R_C}\) and
+\((a-h+1)_+\le p+1\). For a public entry use
+\(s\ind_{S_C}\le f_{u_C}\). Finally, \(f_{l_C}\le0\le f_{u_C}\).
+\end{proof}
+
+\subsection{A potential for all rows}
+
+To prove the exact distance for a good row, we need a second
+potential that increases by at most one even on a crossing
+that uses both of that row's bits. We truncate the boundary
+magnitudes at \(h\). Assign the value \(-\min(a,h)\) to a
+start, \(\min(b,h)\) to an end, and zero to the zero state.
+Along the routes to and from zero use the same signed
+truncation of the current magnitude. On both kinds of
+\(2h\)-step routes set
+\begin{equation}\label{eq:clock}
+       g_t=-(\min(a,h)-t)_+ +(\min(b,h)-2h+t)_+ .
+\end{equation}
+The value in~\eqref{eq:clock} agrees at endpoints and at all
+identified states. The negative part ends by time \(h\), and the
+positive part starts no earlier than \(h\), so an ordinary step
+increases \(g\) by at most one. The absolute values of these parts
+are at most \(\min(\lambda_t,h)\) and \(\min(\mu_t,h)\),
+respectively. Hence the enclosing carriers give
+\(g(l(x))\le g(x)\le g(u(x))\) even if a displayed support is empty.
+
+At a bridge, \(g(U_i)\in\{-1,0\}\), \(g(V_k)=0\), and
+\(g(l_C)\le0\le g(u_C)\). Thus every crossing increases \(g\)
+by at most one. The endpoint difference is \(g(t_i)-g(s_i)=2h\)
+for every row \(i\), independently of the input bits.
+
+\section{Two choices of the grid}\label{sec:grids}
+
+It remains to specify the carriers, the expanding and shrinking
+supports in~\eqref{eq:public}, and the classes sharing a bridge
+in~\eqref{eq:cross}. A horizontal line fixes the second coordinate
+and a vertical line fixes the first. We restrict all lines to
+\(\Tr\) and omit empty lines. Carriers of different types remain
+distinct even if their restrictions coincide.
+
+\subsection{The full grid}\label{sec:full}
+
+For stretch \(2-\eps\), take \(\Tr=[q]^2\) and \(P=2h\).
+The carriers are points and horizontal and vertical lines.
+Both magnitudes of each line are \(h\). Thus every pair with
+\(a+b>2h\) contains at least one point.
+
+\paragraph{Disjoint carriers.}
+For disjoint \(R,S\) choose parallel lines \(R^*\supseteq R\)
+and \(S^*\supseteq S\) that are themselves disjoint. For two
+points fix a coordinate on which they differ. For a point and
+a line take the parallel line through the point. In
+\eqref{eq:public} use
+\[
+ R_t=\begin{cases} R&t<h,\\ R^*&t\ge h,\end{cases}
+ \qquad
+ S_t=\begin{cases} S^*&t\le h,\\ S&t>h.\end{cases}
+\]
+Whenever we enlarge a support to a line, its coefficient is at
+most \(h\), so the line has sufficient magnitude. At every
+internal time at least one displayed carrier is a line. This
+leaves \(O(q)\) choices for that carrier and \(O(q^2)\) for the
+other. Identifying states as in Section~\ref{sec:states} gives
+\(O(hq^3)\) states.
+
+\paragraph{Intersecting carriers.}
+For a pair meeting at \(i\), choose the class \(C\) through \(i\)
+as follows.
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Start & End & Sharing class through the point\\
+\midrule
+Point & Point & Horizontal line\\
+Point & Horizontal line & Vertical line\\
+Horizontal line & Point & Vertical line\\
+Point & Vertical line & Horizontal line\\
+Vertical line & Point & Horizontal line\\
+\bottomrule
+\end{tabular}
+\end{center}
+In each case \(C\) meets both carriers at \(i\) alone. This
+gives~\eqref{eq:cross}. Each nonzero coefficient among \(p,s\)
+equals \(h\) and occurs on a point side, where the corresponding
+union is exactly \(C\). The sharing line therefore satisfies
+\eqref{eq:carriers} on that side, and zero suffices when the
+coefficient vanishes. The private routes and the routes through
+zero add \(O(hq^2)\) states. In total we use \(O(hq^3)\) states
+and \(5qm\) bridges.
+
+\subsection{The progression-free grid}
+\label{sec:dense}
+
+To reduce the number of states needed for disjoint pairs, we
+allow a line to carry more than \(h\) on one side. We must then
+handle a horizontal start and a vertical end that meet at a point.
+The perpendicular sharing rule from the full grid cannot serve
+both lines. Instead, we group their intersection points by
+diagonals \(x-y=c\).
+
+View \(\Tr\) as the edge set of a bipartite graph on two copies
+of \([q]\). Each diagonal is a matching. Condition~\eqref{eq:cross}
+for this new pair of types says precisely that the matching must
+be \emph{induced}. For two of its edges, both mixed corners must
+be absent. We use a variant of the induced-matching
+construction of Ruzsa and Szemer\'edi~\cite{RS}, described
+also by Alon, Moitra and Sudakov~\cite[Section~1]{AMS}.
+
+\begin{lemma}[Induced matchings on diagonals]\label{lem:grid}
+For all sufficiently large \(q\), there is a set
+\(\Tr\subseteq[q]^2\) with
+\[
+          |\Tr|\ge q^2\exp(-O(\sqrt{\log q}))
+\]
+such that for any two distinct points \((x,y),(x',y')\in\Tr\)
+with \(x-y=x'-y'\), neither \((x',y)\) nor \((x,y')\) lies
+in \(\Tr\).
+\end{lemma}
+\begin{proof}
+Translate Behrend's progression-free set~\cite{Behrend} into
+the interval \([q,q+\floor{q/2}]\). This gives a set
+\(\mathcal B\) of size at least \(q\exp(-O(\sqrt{\log q}))\)
+with no nonconstant three-term arithmetic progression.
+Keep \((x,y)\in[q]^2\) precisely when \(x+y\in\mathcal B\).
+Each chosen sum contributes at least \(\floor{q/2}\) points.
+Two distinct points on one diagonal have different sums, and
+\[
+              x'+y=x+y'=\frac{(x+y)+(x'+y')}{2}.
+\]
+Thus either mixed corner would give a forbidden progression
+(Figure~\ref{fig:diagonal}).
+\end{proof}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[diameter sketch]
+  \begin{scope}[x=.53cm,y=.53cm]
+    \node at (4.5,9.4) {\(\mathcal B=\{8,9,12\}\)};
+    \foreach \i in {1,...,8}{
+      \draw[black!14] (\i,1)--(\i,8) (1,\i)--(8,\i);
+      \node[font=\footnotesize] at (\i,.24) {\(\i\)};
+      \node[font=\footnotesize] at (.24,\i) {\(\i\)};
+    }
+    \node at (9,.24) {\(x\)};
+    \node at (.24,9) {\(y\)};
+    \draw[pathteal!22,line width=8pt,line cap=round] (1,3)--(6,8);
+    \draw[pathteal,thin] (1,3)--(6,8);
+    \draw[black!60,densely dashed] (3,5) rectangle (5,7);
+    \foreach \total in {8,9,12}{
+      \foreach \i in {1,...,8}{
+        \pgfmathtruncatemacro{\other}{\total-\i}
+        \ifnum\other>0\relax
+          \ifnum\other<9\relax
+            \fill[black!70] (\i,\other) circle[radius=1.65pt];
+          \fi
+        \fi
+      }
+    }
+    \foreach \i/\j in {3/5,5/7}
+      \filldraw[pathteal,draw=white,line width=.6pt] (\i,\j) circle[radius=3.4pt];
+    \foreach \i/\j in {3/7,5/5}
+      \draw[pathrust,line width=1.1pt] (\i,\j) ++(-.17,-.17)--++(.34,.34)
+        (\i,\j) ++(-.17,.17)--++(.34,-.34);
+  \end{scope}
+  \begin{scope}[shift={(7.05,0)}]
+    \node at (2.7,4.98) {Matching on \(x-y=-2\)};
+    \draw[pathrust,dashed] (0,3.65)--(5.4,1.1) (0,1.1)--(5.4,3.65);
+    \node[fill=white,text=pathrust,inner sep=3pt] at (2.7,2.375)
+      {\(3+7=5+5=10\notin\mathcal B\)};
+    \foreach \y/\lhs/\rhs/\tot in {3.65/3/5/8,1.1/5/7/12}{
+      \draw[pathteal,thick] (0,\y)--node[above=2pt]{\(\lhs+\rhs=\tot\)}(5.4,\y);
+      \node[port dot,fill=pathteal,draw=pathteal,label=left:{\(x=\lhs\)}] at (0,\y) {};
+      \node[port dot,fill=pathteal,draw=pathteal,label=right:{\(y=\rhs\)}] at (5.4,\y) {};
+    }
+  \end{scope}
+\end{tikzpicture}
+\caption{An induced matching for \(q=8\). Dots mark retained points.
+The highlighted diagonal contains \((3,5)\) and \((5,7)\).
+The two crosses mark the missing corners, shown as dashed nonedges
+on the right. Both sums equal \(10\), the midpoint of \(8\) and \(12\).}
+\label{fig:diagonal}
+\end{figure}
+
+Fix \(d\ge1\), put \(h=4d+1\), \(P=2h-d\), and use the grid of
+Lemma~\ref{lem:grid}. The carrier magnitudes are
+\begin{center}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+Carrier & Start & End\\
+\midrule
+Point & \(P\) & \(P\)\\
+Horizontal line & \(h+d\) & \(h-d\)\\
+Vertical line & \(h-d\) & \(h+d\)\\
+Whole grid \(\Tr\) & \(d\) & \(d\)\\
+\bottomrule
+\end{tabular}
+\end{center}
+Since \(P+d=2h\), every pair involving the whole grid can use
+the route through zero. The pairs with \(a+b>2h\) have exactly
+the five types from Section~\ref{sec:full} and one additional
+type, a horizontal start with a vertical end.
+
+\paragraph{Disjoint pairs with a point.}
+Here we avoid storing the names of a point and a line in the
+same state. Instead we use a coloring that makes every point of
+\(R\) red and every point of \(S\) blue. Choose a bit of one
+coordinate and specify which bit value is red. For two points
+use a bit on which they differ. For a point off a line use a bit
+of the coordinate fixed by that line. This gives a family of
+\(O(\log q)\) colorings that separates every such pair.
+
+Let \(M\) be the horizontal line through \(R\) if \(R\) is
+a point, and \(R\) itself otherwise. Let \(N\) be the vertical
+line through \(S\) if \(S\) is a point, and \(S\) itself otherwise.
+Writing \(\mathrm{red}\) and \(\mathrm{blue}\) for the two color
+classes, use the following supports in~\eqref{eq:public}.
+\[
+\begin{array}{c|cc}
+   \text{Time}& R_t & S_t\\ \hline
+   0\le t\le2d & R & \mathrm{blue}\\
+   2d<t<2h-2d & M\cap\mathrm{red} & N\cap\mathrm{blue}\\
+   2h-2d\le t\le2h & \mathrm{red} & S
+\end{array}
+\]
+The supports are disjoint and move monotonically as required.
+In the first interval \(\mu_t\le P-2h+2d=d\), so the whole grid
+encloses the blue support. The last interval uses \(\lambda_t\le d\)
+in the same way. In the middle interval a point enlarged to a
+line has coefficient at most
+\[
+                    P-(2d+1)=h+d.
+\]
+The chosen orientation gives that magnitude on the required
+side. An original line keeps its own bound. For fixed types,
+time and coloring, an outer interval requires the name of only
+one carrier. The middle interval requires two line names.
+Either way there are \(O(q^2)\) possibilities, for a total of
+\(O(hq^2\log q)\) states.
+
+\paragraph{Disjoint horizontal-to-vertical pairs.}
+Their geometric intersection is missing from the grid. Keep
+\(R_t=R\) and \(S_t=S\) throughout. The original carriers enclose
+the two supports. There are at most \(q^2\) pairs, giving
+\(O(hq^2)\) states even without sharing.
+
+\paragraph{Intersecting pairs.}
+For the five types from Section~\ref{sec:full}, keep the same
+sharing classes. For a horizontal start and a vertical end use
+the diagonals \(x-y=\text{constant}\). Two different rows on
+one diagonal have no mixed intersection by Lemma~\ref{lem:grid},
+which is exactly~\eqref{eq:cross}.
+
+To verify~\eqref{eq:carriers}, consider either side. For a point
+the coefficient is \(P-h=h-d\) and the union is its sharing
+line, which has magnitude at least \(h-d\). For a line of
+magnitude \(h+d\), the coefficient is \(d\) and the whole grid
+suffices. For a line of magnitude \(h-d\) it is zero.
+The private routes and the routes through zero use \(O(hq^2)\)
+states. The five old families have at most \(5q\) classes in
+total, and the diagonals have at most \(2q-1\). Thus this
+construction uses \(O(hq^2\log q)\) states and at most \(7qm\)
+bridges.
+
+\section{The graph and its exact diameter}\label{sec:physical}
+
+For either grid, every start reaches every end through zero
+in at most \(2P\) transitions. If all rows are good, at most
+\(2h\) transitions and one bridge suffice. We now implement the
+states as directed paths and trees. The implementation must
+allow access to all internal vertices without creating a short
+route between the endpoints of a failed row.
+
+\subsection{Implementing the states and bridges}
+
+Use physical columns \(0,\ldots,\ell-1\). Each state \(x\)
+has an input port \(\IN(x)\) and an output port \(\OUT(x)\)
+in each extreme column. Boundary states, including zero, have
+both ports in every column. The port notation leaves the column
+implicit.
+
+\paragraph{Traversals.}
+The traversal of a state connects each of its input ports to
+each of its output ports by a directed path of exactly \(W\)
+arcs. For a boundary state use two complete binary trees.
+Direct the first from the input leaves to its root and the
+second from its root to the output leaves. Order both sets of
+leaves by column. Place every internal vertex at the lower
+midpoint of its block of columns. Subdivide each tree edge into
+a path of length equal to the horizontal separation of its
+endpoints, with minimum length one, moving at most one column
+per step. The two edges to the children of any vertex have
+equal lengths, including at the bottom. Each leaf-to-root
+length is therefore
+\[
+                1+\sum_{d=2}^{\log_2\ell}2^{d-2}=\ell/2 .
+\]
+Join the roots by a directed path of length \(W-\ell\) in
+their common column, identifying them if \(W=\ell\).
+Figure~\ref{fig:traversal} shows the construction for \(\ell=8\).
+For an auxiliary state retain only the paths to the first and
+last leaves in each tree and the path between the roots.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[diameter sketch]
+  \node at (0,2.72) {\(\IN(x)\)};
+  \node at (13,2.72) {\(\OUT(x)\)};
+  \node at (3.1,2.72) {\(4\) arcs};
+  \node at (9.9,2.72) {\(4\) arcs};
+  \foreach \i in {0,...,7}{
+    \coordinate (in\i) at (0,{2.1-.6*\i});
+    \coordinate (out\i) at (13,{2.1-.6*\i});
+  }
+  \foreach \i/\a/\b in {0/0/1,1/2/3,2/4/5,3/6/7}{
+    \coordinate (a\i) at (1.35,{1.8-1.2*\i});
+    \coordinate (d\i) at (11.65,{1.8-1.2*\i});
+    \foreach \j in {\a,\b}{
+      \draw[unit arrow,black!65] (in\j)--(a\i);
+      \draw[unit arrow,black!65] (d\i)--(out\j);
+    }
+  }
+  \foreach \i/\a/\b in {0/0/1,1/2/3}{
+    \coordinate (b\i) at (2.75,{1.2-2.4*\i});
+    \coordinate (c\i) at (10.25,{1.2-2.4*\i});
+    \foreach \j in {\a,\b}{
+      \draw[unit arrow,black!65] (a\j)--(b\i);
+      \draw[unit arrow,black!65] (c\i)--(d\j);
+    }
+  }
+  \coordinate (leftroot) at (4.8,0);
+  \coordinate (rightroot) at (8.2,0);
+  \draw[path arrow,black!65] (b1)--node[below,sloped]{\(2\)}(leftroot);
+  \draw[path arrow,black!65] (rightroot)--node[above,sloped]{\(2\)}(c0);
+  \draw[unit arrow,pathteal] (in0)--(a0);
+  \draw[unit arrow,pathteal] (a0)--(b0);
+  \draw[path arrow,pathteal] (b0)--node[above,sloped]{\(2\)}(leftroot);
+  \draw[path arrow,pathteal] (leftroot)--node[above=3pt]{\(W-8\)}(rightroot);
+  \draw[path arrow,pathteal] (rightroot)--node[below,sloped]{\(2\)}(c1);
+  \draw[unit arrow,pathteal] (c1)--(d3);
+  \draw[unit arrow,pathteal] (d3)--(out7);
+  \foreach \i in {0,...,7}{
+    \node[port dot,label=left:{\(\i\)}] at (in\i) {};
+    \node[port dot,label=right:{\(\i\)}] at (out\i) {};
+  }
+  \foreach \pname in {a0,a1,a2,a3,b0,b1,leftroot,rightroot,c0,c1,d0,d1,d2,d3}
+    \node[port dot] at (\pname) {};
+  \foreach \pname in {in0,a0,b0,leftroot,rightroot,c1,d3,out7}
+    \node[port dot,fill=pathteal,draw=pathteal] at (\pname) {};
+\end{tikzpicture}
+\caption{Traversal of a boundary state for \(\ell=8\) and \(W>8\).
+Numbers beside the leaves are physical columns. Thin arrows are
+unit arcs and bold arrows are paths of the indicated lengths.
+The highlighted route from column \(0\) to column \(7\) has length
+\(4+(W-8)+4=W\), as does every input-to-output route in the traversal.}
+\label{fig:traversal}
+\end{figure}
+
+At each tree level the blocks of columns are disjoint, so all
+subdivisions at that level together use \(O(\ell)\) vertices.
+A boundary state therefore uses \(O(W+\ell\log\ell)\) vertices.
+An auxiliary state uses \(O(W)\) vertices, since only four
+half-paths and the path between the roots remain. Every traversal
+vertex has a well-defined directed depth between zero and \(W\).
+
+\paragraph{Ordinary transitions and access arcs.}
+For every ordinary transition \(x\to y\), add a unit arc
+\(\OUT(x)\to\IN(y)\) in column zero. For every vertex \(z\)
+in the traversal of \(x\), including its ports, add the arcs
+\begin{equation}\label{eq:access}
+             z\to\IN(l(x)),\qquad \OUT(u(x))\to z
+\end{equation}
+in its own column. Omit self-loops and duplicate arcs.
+
+\paragraph{Bridges.}
+For each type pair, sharing class \(C\) and matrix column \(j\),
+make a directed path \(b_0\to\cdots\to b_{\ell-1}\), with
+\(b_c\) in physical column \(c\). For every \(i\in C\), add
+\[
+ \OUT(U_i)\to b_0\quad\text{if }A_{ij}=1,\qquad
+ b_{\ell-1}\to\IN(V_i)\quad\text{if }B_{ij}=1 .
+\]
+These are the only private arcs. At every bridge vertex add
+the two public arcs in~\eqref{eq:access} with \(l_C,u_C\) in
+place of \(l(x),u(x)\). A crossing that uses both private arcs
+costs \(\ell+1\) steps, or \(\ell\) more than an ordinary
+transition.
+
+\paragraph{Endpoints and padding.}
+For each row \(i\), add vertices \(x_i,y_i\) in column zero with
+\[
+       \OUT(0)\to x_i\to\IN(s_i),\qquad
+       \OUT(t_i)\to y_i\to\IN(0).
+\]
+Here \(0\) denotes the zero state. Extra padding vertices in column
+zero, if needed, each have an arc to \(\IN(0)\) and an arc from
+\(\OUT(0)\).
+
+\paragraph{Communication diameter.}
+Add bidirectional shortcuts between the zero output ports at
+columns \(a2^d\) and \((a+1)2^d\) whenever both are columns,
+for integers \(a,d\ge0\). Each boundary between consecutive
+columns is crossed by \(O(\log\ell)\) shortcuts, at most one
+per level. One shortcut clears the lowest set bit of a column
+index. Thus every zero output port is within \(O(\log\ell)\)
+hops of the one in column zero.
+
+Every vertex is within two undirected hops of its local zero
+output port. Indeed, it can reach a start input port in at most
+one arc, and that port has an incoming arc from \(\OUT(0)\)
+since the upper bound for a start is the zero state. Thus
+\(D=O(\log\ell)\). All vertex names and locations are independent
+of the input matrices.
+
+\subsection{The diameter gap}
+
+\begin{lemma}[Exact distances and diameter]\label{lem:gap}
+The graph is strongly connected. For every row \(i\),
+\(d(x_i,y_i)=\Sq\) if \(i\) is good and \(d(x_i,y_i)=\Fq\)
+if \(i\) fails. The diameter is \(\max_i d(x_i,y_i)\).
+\end{lemma}
+\begin{proof}
+\emph{Upper bounds for all ordered pairs.}
+Every vertex can reach a start input port in at most one arc
+and can be reached from an end output port in at most one arc.
+For the resulting start and end, a route with \(r\) transitions
+and \(b\) bridge crossings gives a walk of length at most
+\[
+                  (r+1)W+r+b\ell+2 .
+\]
+Indeed each visited state costs one traversal. Exit each state
+in the column of the next transition, and the final state in the
+destination column. A bridge leaves the first column and enters
+the next state in the last column, adding \(\ell\) arcs to the
+unit transition cost.
+
+The route through zero has \(r\le2P\) and \(b=0\). This proves
+strong connectivity and the upper bound \(\Fq\) on every distance.
+If every row is good, we can take \(r\le2h\) and \(b\le1\),
+giving the upper bound \(\Sq\) for all pairs. Even if other rows
+fail, a good row \(i\) has such a route from \(s_i\) to \(t_i\),
+so \(d(x_i,y_i)\le\Sq\).
+
+\medskip
+\noindent\emph{Extending the potentials to vertices.}
+Fix a row \(i\). We will use either the row potential
+\(\psi(x)=f_x(i)\) or the scalar potential \(\psi(x)=g(x)\).
+On vertices outside the bridges, set
+\[
+ P_x=(P+\psi(x))(W+1),\qquad
+ \Phi(z)=P_x+t
+       \quad\text{at depth }t\text{ of a traversal of }x .
+\]
+Give \(x_v\) potential \(P_{s_v}-1\) and \(y_v\) potential
+\(P_{t_v}+W+1\) for every row \(v\). Give each padding vertex
+potential \(P_0\). Every arc outside the bridges increases
+\(\Phi\) by at most one. Traversal arcs increase it by exactly
+one. An ordinary transition leaves from potential \(P_x+W\)
+and arrives at \(P_y\le P_x+W+1\). On the two access arcs,
+\(P_{l(x)}\le P_x+t\le P_{u(x)}+W\) by the bounds on the
+chosen potential. The endpoint arcs use
+\(P_{s_v}\le P_0\le P_{t_v}\), and shortcuts join equal potentials.
+
+\medskip
+\noindent\emph{Contracting bridge visits.}
+Consider an arbitrary walk from \(x_i\) to \(y_i\). Replace
+each maximal visit to a bridge, including its entering and
+leaving arcs, by a single step from an output port to an input
+port. The walk may use a public access arc at either end of
+the visit. Thus the ordered pair of states for the contracted
+step has one of the following forms, with \(v,k\in C\),
+\[
+      (U_v,V_k),\quad (U_v,l_C),\quad
+      (u_C,V_k),\quad (u_C,l_C).
+\]
+Call a visit a \emph{test of \(i\)} if it uses both the private
+entry for \(i\) and the private exit for \(i\). Such a visit
+traverses an entire bridge and requires a common one in row \(i\).
+
+\medskip
+\noindent\emph{Walks with no test of \(i\).}
+Use \(\psi(x)=f_x(i)\). By Lemma~\ref{lem:bridge}, every
+contracted step from state \(x\) to state \(y\) satisfies
+\(\psi(y)\le\psi(x)+1\), hence \(P_y\le P_x+W+1\).
+Summing the potential increases shows that even the contracted
+walk has length at least
+\[
+       \Phi(y_i)-\Phi(x_i)=2P(W+1)+W+2=\Fq .
+\]
+This covers every walk when \(i\) fails.
+
+\medskip
+\noindent\emph{Walks with a test of \(i\).}
+Use \(\psi=g\). Every contracted step now increases the potential
+by at most one, including the test itself. The endpoint
+difference is \(2h(W+1)+W+2\). Expanding just one test back to
+its \(\ell+1\) physical arcs adds \(\ell\) steps, so the original
+walk has length at least
+\[
+       2h(W+1)+W+2+\ell=\Sq .
+\]
+Since \(\Fq-\Sq=2(P-h)(W+1)-\ell>0\), the two cases give the
+claimed distances. The upper bounds for all ordered pairs now
+give the exact diameter.
+\end{proof}
+
+\section{Communication and choice of parameters}\label{sec:parameters}
+
+The two limits on the reduction are the number of vertices
+needed to realize the routes and the communication needed to
+simulate a round. The next lemma gives both bounds in terms
+of the grid parameters.
+
+\begin{lemma}[Size and communication]\label{lem:resources}
+Write \(Z=q^3\) for the full grid and \(Z=q^2\log q\) for
+the progression-free grid. Before padding, the construction uses
+\begin{equation}\label{eq:size}
+           O(hZW+q^2\ell\log\ell+qm\ell)
+\end{equation}
+vertices. If \(\Fq/\rho-E>\Sq\), any algorithm satisfying
+\eqref{eq:estimate} on the padded graphs requires
+\begin{equation}\label{eq:communication}
+        \Omega\!\left(\min\left\{\ell,
+             \frac{|\Tr|m}{\log\ell\log n}\right\}\right)
+\end{equation}
+rounds.
+\end{lemma}
+\begin{proof}
+There are \(O(q^2)\) boundary states, \(O(hZ)\) auxiliary states
+and \(O(qm)\) bridges. Multiplying by their respective sizes
+gives~\eqref{eq:size}. By Lemma~\ref{lem:gap}, the parties
+can decide Tribes by checking whether the output is at most
+\(\Sq\).
+
+We adapt the two-party simulation of Das Sarma et
+al.~\cite[Theorem~3.1 of the full version]{DSH}. Haeupler,
+Wajc and Zuzic formalized this idea as \emph{moving
+cuts}~\cite[Definition~1.6 of the full version]{HWZ20}
+and developed it for CONGEST~\cite[Sections~2.3--2.4 of
+the full version]{HWZ21}. Here the parties simulate overlapping
+regions and exchange only messages on shortcuts.
+
+Initially Alice knows all columns except the last, and Bob all
+except the first. They use public randomness for every vertex's
+random tape. Number the rounds starting at one. At the beginning
+of round \(t\) they know the states in these intervals of columns,
+\[
+   \text{Alice}\quad [0,\ell-1-t],\qquad
+   \text{Bob}\quad [t,\ell-1].
+\]
+Alice updates through column \(\ell-2-t\) and Bob from column
+\(t+1\) onward. Ordinary links span at most one column, so the
+parties know all the necessary senders on these links. Alice
+needs only shortcut messages entering her updated region from
+columns \(\ell-t,\ldots,\ell-1\). Bob knows these senders for
+\(t\le\ell/3\). The symmetric argument applies to Bob.
+
+At most \(O(\log\ell)\) shortcuts cross each boundary, so the
+parties exchange \(O(\log\ell\log n)\) bits per round. For
+\(T<\ell/3\) their intervals still cover the entire graph after
+\(T\) rounds. At least one party can read the designated output
+and send the answer bit. The total communication is therefore
+\(O(T\log\ell\log n+1)\) bits. Watson's lower bound~\cite{Watson}
+gives~\eqref{eq:communication}. For \(T\ge\ell/3\) the same
+bound is immediate.
+\end{proof}
+
+\subsection{Choosing the parameters}
+
+Fix \(h,P\) satisfying~\eqref{eq:h} for the target stretch \(\rho\).
+We want \(W\) proportional to the desired diameter scale \(L\).
+We then choose \(q\) as large as the state traversals permit,
+and spend the remaining space on bridges by setting
+\(m\) proportional to \(n/(q\ell)\). Ignoring the fraction of
+grid points retained, this gives \(q^2m\) of order \(nq/\ell\).
+Balancing the two terms of~\eqref{eq:communication} suggests
+\(\ell\) of order \(\sqrt{nq}/\log n\), subject to the diameter
+gap requiring \(\ell\) to be small compared with \(W\).
+
+Choose \(c>1\) with \(\rho/c\le\delta/2\). Let \(C_0\) be a
+sufficiently large absolute constant and \(Q\) a sufficiently
+large absolute integer. Set
+\begin{equation}\label{eq:parameters}
+\begin{aligned}
+ W&=\left\lfloor\frac{L}{C_0 h Q^3}\right\rfloor,\qquad
+ U=\frac{n}{C_0hW},\\
+ q&=\begin{cases}
+        \lfloor U^{1/3}\rfloor &\text{for the full grid},\\
+        \lfloor\sqrt{U/\log U}\rfloor &\text{for the progression-free grid},
+     \end{cases}\\
+ \ell&=\left\lfloor\min\left\{\frac Wc,\frac{\sqrt{nq}}{\log n}\right\}
+            \right\rfloor_{\!2},\qquad
+ m=\left\lfloor\frac{n}{C_0 q\ell}\right\rfloor ,
+\end{aligned}
+\end{equation}
+where \(\lfloor z\rfloor_2\) is the largest power of two at
+most \(z\), and logarithms in~\eqref{eq:parameters} are base two.
+
+\paragraph{Size.}
+Since \(L\le n\), we have \(U\ge Q^3\) and \(q\ge Q\).
+Thus Lemma~\ref{lem:grid} applies to the second construction,
+and both grids have at least six rows. For
+all sufficiently large \(n\), \(W=\Theta_\rho(L)\) and
+\(W\ge\ell\ge2\), since \(L\to\infty\). Also
+\(n/(C_0q\ell)\ge hU/q\ge hq\), so \(m=\Theta(n/(q\ell))\).
+
+In either case \(Z\le U\), so \(hZW\) and \(qm\ell\) are at most
+\(n/C_0\). For \(q\ge n^{1/8}\), the bound
+\(q^2\ell\log\ell\le8q^2W\log q\le8ZW\) suffices.
+For \(q<n^{1/8}\), the second restriction on \(\ell\) gives
+\(q^2\ell\log\ell\le\sqrt n\,q^{5/2}<n^{13/16}\).
+By~\eqref{eq:size} the graph fits in \(n\) vertices for large
+enough \(C_0\). Pad as in Section~\ref{sec:physical}.
+
+\paragraph{Gap.}
+By Lemma~\ref{lem:gap}, both diameters in~\eqref{eq:gridgap}
+are \(\Theta_\rho(L)\), and
+\[
+ \Fq-\rho\Sq
+  =\delta(W+1)+1-\rho-\rho\ell
+  \ge\tfrac12\delta W+\delta+1-\rho
+  =\Omega_\rho(L).
+\]
+Hence \(\Fq/\rho-E>\Sq\) for \(E=o(L)\).
+
+\paragraph{Rounds.}
+Let \(\eta=|\Tr|/q^2\) denote the fraction of grid points
+retained. Since \(q^2m=\Theta(nq/\ell)\) and
+\(\ell^2\le nq/\log^2 n\), the communication term in
+\eqref{eq:communication} is \(\Omega(\eta\ell)\).
+As \(\eta\le1\), Lemma~\ref{lem:resources} therefore gives
+\begin{equation}\label{eq:payoff}
+   \Omega(\eta\ell)=
+   \Omega_\rho\!\left(\eta\min\left\{L,\frac{\sqrt{nq}}{\log n}\right\}\right)
+\end{equation}
+rounds.
+
+\begin{proof}[Proof of Theorem~\ref{thm:main}]
+Set \(P=2h\) and choose \(h\) so that \(1/(2h+1)<\varepsilon\).
+Then~\eqref{eq:h} holds for \(\rho=2-\varepsilon\).
+On the full grid \(\eta=1\) and
+\(q=\Theta_\rho((n/L)^{1/3})\). Substitution in~\eqref{eq:payoff}
+proves~\eqref{eq:scale}. At \(L=n^{4/7}/\log^{6/7}n\) the terms
+balance, giving~\eqref{eq:main}. For every fixed \(\alpha<4/7\),
+\(n^\alpha=o(L)\) at this scale.
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:tight}]
+Choose \(d\) so that \(1/(4(8d+3))<\varepsilon\).
+By~\eqref{eq:ratios}, this gives~\eqref{eq:h} for
+\(\rho=7/4-\varepsilon\).
+On the progression-free grid,
+\[
+ \eta\ge\exp(-O(\sqrt{\log q})),\qquad
+ q=\Omega_\rho\!\left(\sqrt{\frac{n}{L\log n}}\right).
+\]
+Thus the second term in~\eqref{eq:payoff} is
+\(\Omega_\rho(n^{3/4}L^{-1/4}/\log^{5/4}n)\).
+Absorbing this logarithmic loss in the exponential factor proves
+\eqref{eq:tightscale}. At \(L=n^{3/5}\) the two polynomial terms
+agree, giving~\eqref{eq:tight}. Then \(n^\alpha=o(L)\) for
+every fixed \(\alpha<3/5\).
+\end{proof}
+
+\begin{thebibliography}{99}
+\bibitem{ACK}
+A. Abboud, K. Censor-Hillel and S. Khoury.
+\href{https://doi.org/10.1007/978-3-662-53426-7_3}{Near-linear
+lower bounds for distributed distance computations, even in
+sparse networks}. \emph{DISC 2016}, 29--42.
+\href{https://arxiv.org/abs/1605.05109}{Full version}, arXiv:1605.05109.
+
+\bibitem{ADLVW}
+A. Abboud, M. Dalirrooyfard, R. Li and V. Vassilevska Williams.
+\href{https://doi.org/10.4230/LIPIcs.ESA.2023.2}{On diameter
+approximation in directed graphs}. \emph{ESA 2023}, Article 2.
+
+\bibitem{AMS}
+N. Alon, A. Moitra and B. Sudakov.
+\href{https://doi.org/10.4171/JEMS/398}{Nearly complete graphs
+decomposable into large induced matchings and their applications}.
+\emph{Journal of the European Mathematical Society} 15(5),
+1575--1596, 2013.
+
+\bibitem{Ancona}
+B. Ancona, K. Censor-Hillel, M. Dalirrooyfard, Y. Efron and
+V. Vassilevska Williams.
+\href{https://doi.org/10.4230/LIPIcs.OPODIS.2020.30}{Distributed
+distance approximation}. \emph{OPODIS 2020}, Article 30.
+\href{https://arxiv.org/abs/2011.05066}{Full version},
+arXiv:2011.05066.
+
+\bibitem{AHRVW}
+B. Ancona, M. Henzinger, L. Roditty, V. Vassilevska Williams
+and N. Wein.
+\href{https://doi.org/10.4230/LIPIcs.ICALP.2019.13}{Algorithms
+and hardness for diameter in dynamic graphs}.
+\emph{ICALP 2019}, Article 13.
+\href{https://arxiv.org/abs/1811.12527}{Full version},
+arXiv:1811.12527.
+
+\bibitem{Behrend}
+F. A. Behrend.
+\href{https://doi.org/10.1073/pnas.32.12.331}{On sets of integers
+which contain no three terms in arithmetical progression}.
+\emph{Proceedings of the National Academy of Sciences} 32(12),
+331--332, 1946.
+
+\bibitem{ChangMWC}
+Y.-J. Chang, Y. Chen, D. Dey, Y. Jiang, G. Mishra, H. T. Nguyen
+and M. Yang.
+\href{https://arxiv.org/abs/2603.25368}{The complexity of distributed
+minimum weight cycle approximation}. arXiv:2603.25368, 2026.
+
+\bibitem{CLM}
+S. Chechik, G. Lifshitz and D. Mukhtar.
+\href{https://doi.org/10.1145/3796701.3815933}{Girth approximations
+in the CONGEST model}. \emph{PODC 2026}, 14--24.
+\href{https://arxiv.org/abs/2603.27601}{Full version},
+arXiv:2603.27601.
+
+\bibitem{DSH}
+A. Das Sarma, S. Holzer, L. Kor, A. Korman, D. Nanongkai,
+G. Pandurangan, D. Peleg and R. Wattenhofer.
+\href{https://doi.org/10.1137/11085178X}{Distributed verification
+and hardness of distributed approximation}.
+\emph{SIAM Journal on Computing} 41(5), 1235--1265, 2012.
+\href{https://arxiv.org/abs/1011.3049}{Full version}, arXiv:1011.3049.
+
+\bibitem{GKP}
+O. Grossman, S. Khoury and A. Paz.
+\href{https://doi.org/10.4230/LIPIcs.DISC.2020.19}{Improved
+hardness of approximation of diameter in the CONGEST model}.
+\emph{DISC 2020}, Article 19.
+
+\bibitem{HWZ20}
+B. Haeupler, D. Wajc and G. Zuzic.
+\href{https://doi.org/10.1109/FOCS46700.2020.00053}{Network coding
+gaps for completion times of multiple unicasts}.
+\emph{FOCS 2020}, 494--505.
+\href{https://arxiv.org/abs/1905.02805}{Full version}, arXiv:1905.02805.
+
+\bibitem{HWZ21}
+B. Haeupler, D. Wajc and G. Zuzic.
+\href{https://doi.org/10.1145/3406325.3451081}{Universally-optimal
+distributed algorithms for known topologies}.
+\emph{STOC 2021}, 1166--1179.
+\href{https://arxiv.org/abs/2104.03932}{Full version}, arXiv:2104.03932.
+
+\bibitem{HPRW}
+S. Holzer, D. Peleg, L. Roditty and R. Wattenhofer.
+Brief announcement: Distributed \(3/2\)-approximation of the diameter.
+\emph{DISC 2014}, 562--564.
+\href{https://groups.csail.mit.edu/tds/papers/Holzer/holzer2014diameter.pdf}{Authors' version}.
+
+\bibitem{JKS}
+T. S. Jayram, R. Kumar and D. Sivakumar.
+\href{https://doi.org/10.1145/780542.780640}{Two applications of
+information complexity}. \emph{STOC 2003}, 673--682.
+
+\bibitem{KS}
+B. Kalyanasundaram and G. Schnitger.
+\href{https://doi.org/10.1137/0405044}{The probabilistic
+communication complexity of set intersection}.
+\emph{SIAM Journal on Discrete Mathematics} 5(4), 545--557, 1992.
+
+\bibitem{LPP}
+C. Lenzen, B. Patt-Shamir and D. Peleg.
+\href{https://doi.org/10.1007/s00446-018-0326-6}{Distributed
+distance computation and routing with small messages}.
+\emph{Distributed Computing} 32, 133--157, 2019.
+
+\bibitem{MR}
+V. Manoharan and V. Ramachandran.
+\href{https://doi.org/10.1007/978-3-031-60603-8_23}{Computing
+replacement paths in the CONGEST model}. \emph{SIROCCO 2024}, 420--437.
+
+\bibitem{MRDSO}
+V. Manoharan and V. Ramachandran.
+\href{https://doi.org/10.1007/978-3-031-91736-3_22}{Distributed
+distance sensitivity oracles}. \emph{SIROCCO 2025}, 366--383.
+\href{https://arxiv.org/abs/2411.13728}{Full version}, arXiv:2411.13728.
+
+\bibitem{Newman}
+I. Newman.
+\href{https://doi.org/10.1016/0020-0190(91)90157-D}{Private
+vs.\ common random bits in communication complexity}.
+\emph{Information Processing Letters} 39(2), 67--71, 1991.
+
+\bibitem{Razborov}
+A. A. Razborov.
+\href{https://doi.org/10.1016/0304-3975(92)90260-M}{On the
+distributional complexity of disjointness}.
+\emph{Theoretical Computer Science} 106(2), 385--390, 1992.
+
+\bibitem{RVW}
+L. Roditty and V. Vassilevska Williams.
+\href{https://doi.org/10.1145/2488608.2488673}{Fast approximation
+algorithms for the diameter and radius of sparse graphs}.
+\emph{STOC 2013}, 515--524.
+
+\bibitem{RS}
+I. Z. Ruzsa and E. Szemer\'edi.
+Triple systems with no six points carrying three triangles.
+In \emph{Combinatorics (Keszthely, 1976)}, Vol.~II,
+Colloquia Mathematica Societatis J\'anos Bolyai~18,
+North-Holland, 1978, 939--945.
+
+\bibitem{Watson}
+T. Watson.
+\href{https://doi.org/10.4230/LIPIcs.CCC.2018.9}{Communication
+complexity with small advantage}. \emph{CCC 2018}, Article 9.
+\end{thebibliography}
+\end{document}

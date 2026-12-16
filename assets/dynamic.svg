@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 112">
+  <title>Two sets of vertices connected through a central hub</title>
+  <defs>
+    <g id="pair">
+      <path stroke="#16805c" stroke-width="1.7" d="M17 0H41"/>
+      <circle cx="17" r="4" fill="white" stroke="#16805c" stroke-width="2"/>
+      <circle cx="41" r="4.7" fill="#16805c"/>
+    </g>
+    <g id="wing">
+      <g fill="none" stroke="#16805c" stroke-opacity=".65" stroke-width="1.55">
+        <path d="M41 16 63 40 41 76M41 36 63 56 41 96M41 56 63 72 41 76M41 36 63 72M41 16 63 56"/>
+        <path d="M63 40Q88 34 90 56Q88 78 63 72M63 56H90" stroke="#16805c" stroke-width="2"/>
+        <path d="M41 56Q67 21 90 56M41 56Q67 91 90 56" stroke="#16805c" stroke-dasharray="3 3"/>
+      </g>
+      <use href="#pair" y="16"/><use href="#pair" y="36"/><use href="#pair" y="56"/>
+      <use href="#pair" y="76"/><use href="#pair" y="96"/>
+      <g fill="#16805c" stroke="white" stroke-width="1.2">
+        <circle cx="63" cy="40" r="4.9"/><circle cx="63" cy="56" r="4.9"/><circle cx="63" cy="72" r="4.9"/>
+      </g>
+    </g>
+  </defs>
+  <rect width="180" height="112" fill="#edf8f2"/>
+  <use href="#wing"/>
+  <use href="#wing" transform="translate(180 0) scale(-1 1)"/>
+  <circle cx="90" cy="56" r="10" fill="#16805c" opacity=".24"/>
+  <circle cx="90" cy="56" r="6.4" fill="white" stroke="#16805c" stroke-width="1.8"/>
+</svg>

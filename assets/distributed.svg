@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 112">
+  <title>Two networks joined by matching edges</title>
+  <defs>
+    <g id="side">
+      <g fill="none" stroke="currentColor" stroke-width="1.6">
+        <path d="M17 49 41 19 65 49H17M41 19V49M17 83H65M17 49 41 83 65 49"/>
+        <path d="M17 49Q41 68 65 49M17 83Q41 64 65 83" opacity=".6"/>
+      </g>
+      <g stroke="currentColor" stroke-width="2.4" fill="white">
+        <circle cx="41" cy="19" r="5" fill="currentColor"/>
+        <circle cx="17" cy="49" r="4.2"/><circle cx="41" cy="49" r="4.2"/><circle cx="65" cy="49" r="4.2"/>
+        <circle cx="17" cy="83" r="4.2" fill="currentColor"/><circle cx="41" cy="83" r="4.2"/><circle cx="65" cy="83" r="4.2" fill="currentColor"/>
+      </g>
+    </g>
+  </defs>
+  <rect width="180" height="112" fill="#f0f4ff"/>
+  <g fill="none" stroke="#2866ca" stroke-width="1.55">
+    <path d="M41 19H139M17 49Q90 -2 163 49M41 49Q90 15 139 49M65 49Q90 30 115 49M17 83Q90 120 163 83M41 83Q90 108 139 83M65 83Q90 97 115 83" opacity=".62"/>
+  </g>
+  <use href="#side" color="#2866ca"/>
+  <use href="#side" transform="translate(180 0) scale(-1 1)" color="#2866ca"/>
+</svg>

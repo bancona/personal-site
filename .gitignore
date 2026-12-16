@@ -1,0 +1,12 @@
+.DS_Store
+._*
+/font-preview.html
+/_site/
+
+# Local TeX build output. Keep the paper, its source, and the Lean ZIP.
+/papers/*.aux
+/papers/*.log
+/papers/*.out
+/papers/*.synctex.gz
+/papers/*.fls
+/papers/*.fdb_latexmk

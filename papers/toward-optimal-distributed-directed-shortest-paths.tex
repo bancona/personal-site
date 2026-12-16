@@ -1,0 +1,3790 @@
+% Standalone source. Compile with pdfLaTeX (twice) or Tectonic.
+\documentclass[11pt,letterpaper]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[cmex10]{amsmath}
+\usepackage{amssymb,amsthm,mathtools,microtype}
+\usepackage{enumitem}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta}
+\definecolor{pathteal}{RGB}{12,105,119}
+\definecolor{pathrust}{RGB}{163,72,18}
+\tikzset{
+  path sketch/.style={x=1cm,y=1cm,font=\small,>=Stealth},
+  port dot/.style={circle,draw=black!85,fill=white,inner sep=0pt,minimum size=5pt},
+  path arrow/.style={->,line width=1.3pt,shorten >=2.5pt,shorten <=2.5pt},
+  unit arrow/.style={->,line width=.55pt,shorten >=2.5pt,shorten <=2.5pt}
+}
+\usepackage[hidelinks]{hyperref}
+\DeclareMathSizes{10.95}{10.95}{8}{8}
+\DeclareMathSizes{10}{10}{8}{8}
+\DeclareFontShape{OMX}{cmex}{m}{n}{<->cmex10}{}
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}{Lemma}
+\newtheorem{proposition}{Proposition}
+\newtheorem{corollary}{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}
+\newcommand{\D}{\mathcal D}
+\newcommand{\ex}{\mathbb E}
+\newcommand{\soft}{\widetilde O}
+\newcommand{\ep}{\varepsilon}
+\newcommand{\polylog}{\operatorname{polylog}}
+\newcommand{\Ball}{\mathcal B}
+\newcommand{\ceil}[1]{\left\lceil #1\right\rceil}
+\newcommand{\floor}[1]{\left\lfloor #1\right\rfloor}
+\newcommand{\smallo}{n^{o(1)}}
+\newcommand{\para}[1]{\paragraph{#1.}}
+\setlist{itemsep=2pt,topsep=4pt,leftmargin=1.6em}
+\setlength{\emergencystretch}{2em}
+\raggedbottom
+\title{Toward Optimal Distributed Directed Shortest Paths}
+\author{Bertie Ancona\thanks{The author directed GPT-6.3 Astra in
+developing the algorithms, checking the arguments and drafting the
+manuscript. This draft has not been independently reviewed.}}
+\date{}
+\hypersetup{
+  pdftitle={Toward Optimal Distributed Directed Shortest Paths},
+  pdfauthor={Bertie Ancona},
+  pdfsubject={Exact single-source and multiple-source distances in unweighted directed graphs in CONGEST}
+}
+\begin{document}
+\maketitle
+\vspace{-2em}
+
+\begin{abstract}
+We study exact distances from \(k\) sources in unweighted directed
+graphs in the CONGEST model. For \(1\le k\le n^{1/3}\) we give a
+randomized algorithm using
+\[
+                 (\sqrt{nk}+D)(n/k^3)^{1/26}n^{o(1)}
+\]
+rounds with high probability, where \(D\) is the diameter of the
+undirected communication network. For a single source this gives
+\((\sqrt n+D)n^{1/26+o(1)}\) rounds. We obtain sharper bounds by
+choosing the sample size and communication budgets as functions of
+\(D\).
+
+We use a common sample to compute distances from many sources even
+when each source changes the arc lengths by a different potential.
+Within a search, we group vertices that still need work for some of
+the same sources. Two vertices in a group need only share one such
+source, which can depend on the pair. This allows us to pay for
+preparing a group once and to vary how often we search it.
+\end{abstract}
+
+\section{Introduction}\label{sec:overview}
+
+A source can send a message to every processor in \(D\) rounds,
+yet a shortest directed path from it can have \(n-1\) arcs.
+One way to shorten the computation is to sample a few vertices on
+the path and learn the distances between them. How much information
+about these vertices must the network exchange? If we add a second
+source, which part of this computation can we reuse?
+
+\paragraph{Model.}
+Let \(G\) be an unweighted directed graph on \(n\) vertices.
+Write \(d_G(u,v)\) for directed hop distance, with value \(+\infty\)
+when \(v\) is unreachable from \(u\). Forgetting orientations gives
+a connected communication network of hop diameter \(D\).
+In each synchronous CONGEST round every link carries \(O(\log n)\)
+bits in each direction. Vertices have distinct \(O(\log n)\)-bit
+identifiers and initially know their incident arcs and whether they
+are sources. Local computation and memory are unrestricted.
+
+In the \(k\)-source shortest paths problem (\(k\)-SSP) each vertex
+\(v\) must learn \(d_G(s,v)\) for \emph{each} of the \(k\) designated
+sources \(s\). The case \(k=1\) is single-source shortest paths
+(SSSP). We write \(\soft\) to suppress factors polylogarithmic in
+\(n\). An event holds with high probability if its probability is at
+least \(1-n^{-C}\) for any prescribed constant \(C>0\).
+
+\subsection{Results}
+
+\begin{theorem}\label{thm:main}
+For \(1\le k\le n^{1/3}\), exact \(k\)-SSP in unweighted digraphs
+takes
+\begin{equation}\label{eq:headline}
+               (\sqrt{nk}+D)(n/k^3)^{1/26}n^{o(1)}
+\end{equation}
+rounds with high probability. For every fixed \(\epsilon>0\) the
+bound improves to \(\soft(\sqrt{nk}+D)\) when
+\(D\le n^{1/4-\epsilon}k^{5/4}\).
+\end{theorem}
+
+For \(k\ge n^{1/3}\), Manoharan and Ramachandran already give
+\(\soft(\sqrt{nk}+D)\) rounds~\cite[Theorem~4.A]{MR}.
+Padding the source set to \(\ceil{n^{1/3}}\) gives the same bound
+for all \(k\) when \(D\ge n^{2/3}\). Their lower bound for directed
+unweighted \(k\)-SSP is
+\(\Omega(\sqrt{nk}/\log n+D)\)~\cite[Theorem~5.A]{MRDSO}.
+Thus~\eqref{eq:headline} is within a factor of
+\((n/k^3)^{1/26}n^{o(1)}\) of the lower bound.
+
+\begin{corollary}\label{cor:sssp}
+Exact directed unweighted SSSP, and hence single-source reachability,
+can be solved in \((\sqrt n+D)n^{1/26+o(1)}\) rounds with high
+probability.
+\end{corollary}
+
+Cao and Fineman~\cite[Section~5.2]{CF} give an exact algorithm for
+the more general case of polynomially bounded nonnegative integer
+weights in
+\[
+               \soft\big(\sqrt n+D+n^{2/5+o(1)}D^{2/5}\big)
+\]
+rounds. On unweighted inputs, both of our constructions improve
+the round exponent for every fixed \(1/4<d<2/3\) when \(D=n^d\).
+Figure~\ref{fig:rounds} shows the comparison using the bounds
+derived in Section~\ref{sec:curve}.
+
+\begin{figure}[t]
+\centering
+% Evaluate (eq:envelope) for a=0 with V_0 and V_* by bisection.
+% Between d=1/4 and d=2/3 the spacing of the samples is 1/192.
+\begin{tikzpicture}[x=24cm,y=21cm,font=\small,>=Stealth]
+\draw[->] (.20,.482)--(.721,.482) node[right] {\(d\)};
+\draw[->] (.20,.482)--(.20,.718);
+\node[rotate=90] at (.145,.600) {Round exponent};
+\foreach \y in {0.50,0.55,0.60,0.65,0.70}{
+  \draw[black!25,densely dotted] (.20,\y)--(.70,\y);
+  \draw (.197,\y)--(.20,\y) node[left=2pt] {\(\y\)};
+}
+\foreach \x in {0.2,0.3,0.4,0.5,0.6,0.7}{
+  \draw (\x,.482)--(\x,.478) node[below] {\(\x\)};
+}
+\draw[pathrust,thick] (.25,.50)--(.666667,.666667);
+\draw[black!70,dashed,thick] plot coordinates {
+   (0.250000,0.500000) (0.255208,0.500027) (0.260417,0.500107) (0.265625,0.500241)
+   (0.270833,0.500426) (0.276042,0.500662) (0.281250,0.500949) (0.286458,0.501286)
+   (0.291667,0.501673) (0.296875,0.502108) (0.302083,0.502593) (0.307292,0.503125)
+   (0.312500,0.503706) (0.317708,0.504333) (0.322917,0.505008) (0.328125,0.505730)
+   (0.333333,0.506498) (0.338542,0.507312) (0.343750,0.508173) (0.348958,0.509080)
+   (0.354167,0.510032) (0.359375,0.511030) (0.364583,0.512074) (0.369792,0.513163)
+   (0.375000,0.514298) (0.380208,0.515478) (0.385417,0.516704) (0.390625,0.517975)
+   (0.395833,0.519291) (0.401042,0.520654) (0.406250,0.522062) (0.411458,0.523516)
+   (0.416667,0.525016) (0.421875,0.526563) (0.427083,0.528156) (0.432292,0.529796)
+   (0.437500,0.531483) (0.442708,0.533218) (0.447917,0.535000) (0.453125,0.536831)
+   (0.458333,0.538710) (0.463542,0.540638) (0.468750,0.542616) (0.473958,0.544643)
+   (0.479167,0.546722) (0.484375,0.548852) (0.489583,0.551033) (0.494792,0.553268)
+   (0.500000,0.555556) (0.505208,0.557898) (0.510417,0.560295) (0.515625,0.562748)
+   (0.520833,0.565259) (0.526042,0.567827) (0.531250,0.570455) (0.536458,0.573143)
+   (0.541667,0.575893) (0.546875,0.578707) (0.552083,0.581585) (0.557292,0.584530)
+   (0.562500,0.587543) (0.567708,0.590625) (0.572917,0.593780) (0.578125,0.597009)
+   (0.583333,0.600315) (0.588542,0.603699) (0.593750,0.607166) (0.598958,0.610717)
+   (0.604167,0.614357) (0.609375,0.618088) (0.614583,0.621915) (0.619792,0.625842)
+   (0.625000,0.629873) (0.630208,0.634015) (0.635417,0.638272) (0.640625,0.642651)
+   (0.645833,0.647159) (0.651042,0.651805) (0.656250,0.656598) (0.661458,0.661547)
+   (0.666667,0.666667)
+};
+\draw[pathteal,very thick] plot coordinates {
+   (0.250000,0.500000) (0.255208,0.500026) (0.260417,0.500103) (0.265625,0.500227)
+   (0.270833,0.500395) (0.276042,0.500605) (0.281250,0.500855) (0.286458,0.501142)
+   (0.291667,0.501466) (0.296875,0.501824) (0.302083,0.502215) (0.307292,0.502639)
+   (0.312500,0.503095) (0.317708,0.503581) (0.322917,0.504096) (0.328125,0.504641)
+   (0.333333,0.505214) (0.338542,0.505815) (0.343750,0.506443) (0.348958,0.507099)
+   (0.354167,0.507782) (0.359375,0.508491) (0.364583,0.509227) (0.369792,0.509989)
+   (0.375000,0.510777) (0.380208,0.511591) (0.385417,0.512432) (0.390625,0.513299)
+   (0.395833,0.514192) (0.401042,0.515112) (0.406250,0.516059) (0.411458,0.517033)
+   (0.416667,0.518034) (0.421875,0.519064) (0.427083,0.520122) (0.432292,0.521209)
+   (0.437500,0.522326) (0.442708,0.523473) (0.447917,0.524651) (0.453125,0.525862)
+   (0.458333,0.527107) (0.463542,0.528386) (0.468750,0.529701) (0.473958,0.531054)
+   (0.479167,0.532447) (0.484375,0.533881) (0.489583,0.535360) (0.494792,0.536885)
+   (0.500000,0.538462) (0.505208,0.541685) (0.510417,0.544945) (0.515625,0.548243)
+   (0.520833,0.551580) (0.526042,0.554956) (0.531250,0.558373) (0.536458,0.561831)
+   (0.541667,0.565332) (0.546875,0.568876) (0.552083,0.572465) (0.557292,0.576100)
+   (0.562500,0.579783) (0.567708,0.583515) (0.572917,0.587297) (0.578125,0.591132)
+   (0.583333,0.595020) (0.588542,0.598964) (0.593750,0.602965) (0.598958,0.607027)
+   (0.604167,0.611150) (0.609375,0.615338) (0.614583,0.619594) (0.619792,0.623920)
+   (0.625000,0.628320) (0.630208,0.632796) (0.635417,0.637354) (0.640625,0.641996)
+   (0.645833,0.646729) (0.651042,0.651556) (0.656250,0.656483) (0.661458,0.661518)
+   (0.666667,0.666667)
+};
+\draw[black!70,thick] (.20,.50)--(.25,.50) (.666667,.666667)--(.70,.70);
+\fill[white] (.218,.604) rectangle (.411,.693);
+\draw[pathrust,thick] (.228,.678)--(.263,.678)
+  node[right=3pt,black] {Cao and Fineman};
+\draw[black!70,dashed,thick] (.228,.649)--(.263,.649)
+  node[right=3pt,black] {First construction};
+\draw[pathteal,very thick] (.228,.620)--(.263,.620)
+  node[right=3pt,black] {Full construction};
+\end{tikzpicture}
+\caption{Round exponents for exact SSSP on unweighted directed graphs
+with \(D=n^d\), ignoring subpolynomial factors. The three bounds
+agree for \(d\le 1/4\) and \(d\ge 2/3\).}
+\label{fig:rounds}
+\end{figure}
+
+\subsection{Prior work and proof ideas}
+
+\paragraph{A graph on a sample.}
+A standard way to compute directed distances is to sample vertices
+and connect pairs at small hop distance. This idea goes back to the
+parallel BFS algorithm of Ullman and Yannakakis~\cite{UY}. In
+CONGEST, Nanongkai~\cite{Nan} and Forster and
+Nanongkai~\cite{FN} separate short searches in the input graph from
+computation on the sampled graph. Cao and Fineman~\cite{CF} use this
+framework to obtain the bound above. The sampled graph is weighted
+even when the input is unweighted. Each arc records the number of
+hops of a path in the input.
+
+For multiple sources, Manoharan and Ramachandran~\cite{MR} show how
+to share this graph. When \(k\ge n^{1/3}\) a sample of about
+\(\sqrt{n/k}\) vertices is small enough to send its entire distance
+matrix through the communication tree. For smaller \(k\), their
+Theorem~4.A gives the better of \(\soft(n/k+D)\) rounds and \(k\)
+single-source computations. One can also pad to \(n^{1/3}\)
+sources. Their Theorem~4.B gives a different tradeoff for
+approximate distances in weighted graphs. Here the difficulty for
+small \(k\) is that publishing even one dense graph on the sample
+can cost much more than computing all the local distances.
+
+\paragraph{Using a block without sending its arcs.}
+Consider a set of \(z\) sampled vertices. A search reaches them at
+different times. At a given time we know the subset \(S\) already
+reached and ask which vertices are within distance \(b\) of \(S\)
+inside this block. We can send all \(z^2\) possible arc lengths
+once, or run a new search at each step. We will instead prepare
+distances to and from a smaller sample of \(Q\) vertices in the
+block. We call these vertices \emph{pilots} to distinguish them
+from the sample of physical processors.
+
+For example, suppose the distances are exact and the current source
+is \(S\). A pilot \(p\) gives the interval
+\[
+       d(S,p)-d(v,p)\ \le\ d(S,v)\ \le\ d(S,p)+d(p,v)
+\]
+whenever the terms are finite. The lower bound uses the same
+directed triangle inequality as landmark search~\cite{GH}. If a
+vertex \(x\) still has a lower bound at most \(h\) and a vertex \(y\)
+has an upper bound above \(h+2s\), no route of length at most \(2s\)
+from \(x\) to \(y\) goes through a pilot. This exclusion makes the
+remaining searches cheap. The key is to bound their cost
+\emph{after} seeing the sample, even if each source later changes
+all the arc lengths by a different potential.
+
+\paragraph{Short paths through implicit blocks.}
+The shortcut constructions of Fineman~\cite{Fin} and Jambulapati,
+Liu and Sidford~\cite{JLS} use sampled pivots and recursive
+partitions for directed reachability. Cao, Fineman and
+Russell~\cite{CFR} develop the corresponding distance argument.
+Ashvinkumar et al.~\cite{ABPGS} use closures of small subgraphs in
+parallel algorithms. Hoppenworth et al.~\cite[Definition~7 and
+Section~5]{HLMT} give an implicit hopset construction in which
+explicit shortcuts and the vertex sets of blocks stand for many
+more distances. We use their distinction between early levels that
+split a path and late levels that cover its ends with blocks.
+
+Our blocks are used while building subsequent shortcuts. Their
+internal distances need never become public. After a restriction,
+the relevant paths must stay inside the restricted block. Moreover,
+two approximate searches on the same block may disagree near a
+cutoff. We use overlapping subgraphs and compare every search to
+one fixed graph at its scale. The cost of the restricted blocks is
+controlled by the smaller of two directed balls at each vertex.
+
+\paragraph{Sharing work between sources.}
+The first construction assigns a separate budget to each source
+after computing the pilot distances. This gives a factor of
+\((n/k^3)^{1/18}\) over \(\sqrt{nk}+D\), up to subpolynomial
+factors. We reduce the exponent to \(1/26\) by grouping vertices
+according to which sources still need a search. Imagine three
+vertices with the respective sets of unresolved sources
+\(\{1,2\}\), \(\{2,3\}\) and \(\{1,3\}\). No source needs all three
+vertices. Nevertheless each ordered pair has a source that rules
+out a short route through a pilot. This is enough to bound the
+cost of preparing the whole group.
+
+On a path we may pass through many groups where few sources need
+work. These groups admit frequent updates. A group with many
+sources may take longer to update, so we need a stronger bound on
+how often a path uses such a group. We obtain these bounds by
+sampling source indices, controlling returns to a group and testing
+for short paths through additional samples. We then interleave
+searches that advance at different rates.
+
+\paragraph{Exactness.}
+The potential method of Klein and Subramanian~\cite{KS} and the
+smoothing reduction of Rozho\v n et al.~\cite{RHM} turn suitable
+approximations into exact distances. We adapt smoothing to allow an
+estimate for a restricted problem to use a path outside the
+restriction. This lets us share one exact table of pilot distances
+across all the potential changes. Computing the table is itself a
+smaller instance of the same multiple-source problem.
+
+\paragraph{Organization.}
+References to numbered results in prior work use the linked full
+versions when available.
+Section~\ref{sec:physical} gives the reduction to a weighted graph
+on the sample and derives the round bounds. Sections~\ref{sec:model}--%
+\ref{sec:assemble} construct a procedure for repeated distance
+queries. Section~\ref{sec:grid} gives the first tradeoff.
+Sections~\ref{sec:boost} and~\ref{sec:many} recover exact distances
+from several sources. This completes the first construction.
+Sections~\ref{sec:rates}--\ref{sec:refine}
+give the shared searches. Section~\ref{sec:amplify} chooses the
+parameters and completes the proof.
+
+\section{From the network to a graph on the sample}\label{sec:physical}
+
+We first isolate the task on the sample and show how its parameters
+give the round bounds. All sizes are polynomial in the original
+\(n\). We omit the trivial case \(n=1\).
+
+\subsection{Communication and virtual distances}
+
+Build a rooted BFS tree of the communication network in \(O(D)\)
+rounds. As usual we can find a root by flooding minimum identifiers
+with doubling time limits, checking for disagreement across links
+as in~\cite[Section~2.1]{Ancona}.
+The tree gives \(n\) and a factor-two upper estimate of \(D\).
+A quantity is \emph{public} if every processor knows it.
+Pipelining \(b\) broadcasts or coordinatewise minima, maxima or
+Boolean ORs costs \(O(D+b)\) rounds for \(O(\log n)\)-bit entries
+(see, for example,~\cite[Lemma~5.4]{CF} for broadcast).
+
+A \emph{virtual graph} has \(m\) public vertices, each owned by a
+physical processor. Both endpoint owners know an arc and its length.
+A processor may own several vertices. We allow the graph to be
+directed and disconnected. Keep only the shortest arc for each
+ordered pair. A layer consists of local computation followed by
+public broadcasts or reductions. Allow a word to contain
+\(\polylog(n)\) bits. A computation with \(h\) layers and \(b\)
+words takes
+\begin{equation}\label{eq:tree}
+                         \soft(Dh+b)
+\end{equation}
+rounds. This is the accounting behind the simulation of broadcast
+algorithms on a skeleton graph~\cite[Lemma~5.1]{FN}.
+
+We will count just the occupied keys in a sparse reduction. Include
+the task identifier in each key. Starting with a single global
+existence test, traverse the binary trie of occupied keys, testing
+the two children of every live prefix in parallel by Boolean OR.
+Reduce the values at the leaves. There are polylogarithmically many
+levels and at most \(b\) live prefixes per level for \(b\) occupied
+keys. An empty layer still costs latency, but an idle task pays no
+separate word charge. This distinction is important when several
+searches advance at different rates.
+
+For a public vector of starting prices \(a(x)\in[0,\infty]\), define
+\[
+                   d_a(v)=\min_x\{a(x)+d_G(x,v)\}.
+\]
+We call \(x\) a seed if \(a(x)\) is finite. We use \emph{price} for
+a length or label on a virtual graph, to distinguish it from a number
+of communication rounds. The following theorem is the main technical
+result. Sections~\ref{sec:many} and~\ref{sec:amplify} prove its first
+and second bounds, respectively.
+
+\begin{samepage}
+\begin{theorem}[Distances on a virtual graph]\label{thm:virtual}
+Suppose all arc prices are positive integers and all finite seed
+prices are nonnegative integers, polynomially bounded in \(n\).
+Let \(k=n^a\), \(H=n^{c/2}\), \(W=n^w\), with \(c\ge0\) and
+\(w\ge a\). Take \(c,w\) bounded. For any fixed \(\sigma>0\), we
+can compute the \(k\) exact public distance vectors with high
+probability in
+\begin{equation}\label{eq:virt}
+  H\smallo\ \text{layers and}\quad
+  W(m+m^2/T)\smallo\ \text{words},\qquad
+  T=k n^{V(c,w-a)-\sigma}.
+\end{equation}
+The first construction gives \(V_0(c,w)=c+w+2\sqrt{cw}\).
+The second gives
+\begin{equation}\label{eq:curve}
+ V_*(c,w)=
+ \begin{cases}
+ w+2c+\sqrt{6cw+3c^2} & c\le w,\\
+ 3w+c+2\sqrt{cw} & c\ge w .
+ \end{cases}
+\end{equation}
+\end{theorem}
+\end{samepage}
+
+Here \(T\) measures the reduction in the quadratic term. We call
+\(T\) the \emph{capacity} for the given layer and word budgets.
+Increasing either budget can increase this capacity.
+
+\subsection{One sample for all sources}
+
+Use the sampling reduction of Manoharan and Ramachandran
+\cite[Algorithm~1 and Lemmas~6--7]{MR}, with the following choice of
+what to send. For \(1\le m_0\le n\) sample every vertex independently
+with probability \(m_0/n\). Call the sampled vertices terminals.
+With high probability their number \(m\) is \(\soft(m_0)\).
+Fix a shortest-path tree on the reachable vertices for each source
+before sampling. By the standard hitting-set bound
+\cite[Lemma~2.5]{FN}, for
+\[
+                   h=\min\{n,\ceil{C(n/m_0)\log n}\}
+\]
+every interval of \(h\) vertices on these paths contains a terminal
+with high probability when \(h<n\).
+
+Publish the sources and terminals. Compute directed distances up to
+\(h\) hops from all of them, and also to every terminal. We use
+directed source detection in both orientations. With \(b\) starting
+vertices a search takes \(b+h-1\) rounds deterministically
+\cite[Corollary~4.10]{LPP}. Denote a distance exceeding \(h\) by
+infinity and the resulting labels by \(d_h\).
+
+The terminals form the virtual graph \(F\). Include an arc
+\(x\to y\) of price \(d_h(x,y)\) for distinct terminals with finite
+label. Both endpoints know this price. Publish the \(km\) starting
+prices \(a_s(x)=d_h(s,x)\). Use Theorem~\ref{thm:virtual} on \(F\).
+Each processor \(v\) can now compute
+\begin{equation}\label{eq:suffix}
+  \min\left\{d_h(s,v),\,
+    \min_{x\in V(F)}\big(d^F_{a_s}(x)+d_h(x,v)\big)\right\}
+\end{equation}
+locally for every \(s\). Figure~\ref{fig:sample} illustrates
+\eqref{eq:suffix}. On a long shortest path the first terminal
+has its exact prefix price, consecutive terminals are linked by
+arcs of \(F\), and the last terminal has a stored suffix. Conversely,
+each finite term expands to a directed walk in the input. This gives
+equality, including infinity. When \(h=n\) the direct labels suffice.
+An empty sample needs only the direct labels as well.
+
+\begin{figure}[!htb]
+\centering
+\begin{tikzpicture}[path sketch]
+\foreach \i in {0,...,12} {
+   \node[port dot] (n\i) at (\i,0) {};
+}
+\foreach \i [evaluate=\i as \j using int(\i+1)] in {0,...,11}{
+   \draw[unit arrow] (n\i.center)--(n\j.center);
+}
+\foreach \i/\v in {0/s,3/x,7/y,9/z,12/v} {
+   \node[below=3pt] at (n\i) {\(\v\)};
+}
+\foreach \i in {3,7,9}{\fill[pathteal] (n\i) circle[radius=3pt];}
+\draw[path arrow,pathrust] (n0.center) to[bend left=30]
+  node[above] {\(a_s(x)\)} (n3.center);
+\draw[path arrow,pathteal] (n3.center) to[bend left=30]
+  node[above] {\(4\)} (n7.center);
+\draw[path arrow,pathteal] (n7.center) to[bend left=40]
+  node[above] {\(2\)} (n9.center);
+\draw[path arrow,pathrust] (n9.center) to[bend left=30]
+  node[above] {\(d_h(z,v)\)} (n12.center);
+\end{tikzpicture}
+\caption{A shortest path when \(h=4\). Only \(x,y,z\) are
+terminals on the path. The virtual computation handles the two
+middle segments. The last three hops have already been measured
+at \(v\), so no final propagation from the terminals is needed.}
+\label{fig:sample}
+\end{figure}
+
+\subsection{Where the exponent comes from}
+
+By~\eqref{eq:tree} and~\eqref{eq:virt} the total round cost is at most
+\begin{equation}\label{eq:balance}
+  \big(n/m_0 + km_0 + DH + W(m_0+m_0^2/T)\big)n^{o(1)} .
+\end{equation}
+For \(k\le n^{1/3}\), set
+\[
+             H=(n/k^3)^{1/26},\qquad
+             W=kH^2,\qquad m_0=kH^{12}.
+\]
+In Theorem~\ref{thm:virtual} both arguments of \(V_*\) are now
+\(2\log_n H\). Since \(V_*(x,x)=6x\), we have \(T=m_0 n^{-\sigma}\).
+The two main costs balance exactly,
+\[
+                n/m_0=Wm_0=k^2 H^{14}=\sqrt{nk}\,H .
+\]
+Thus~\eqref{eq:balance} gives~\eqref{eq:headline} with arbitrarily
+small fixed exponent slack. The uniform interpretation follows below.
+For the first construction, \(V_0(x,x)=4x\). Taking
+\(H=(n/k^3)^{1/18}\), \(W=kH^2\) and \(m_0=kH^8\) gives
+\((\sqrt{nk}+D)(n/k^3)^{1/18}n^{o(1)}\) rounds by the same argument.
+
+\subsection{Dependence on the communication diameter}\label{sec:curve}
+
+Write \(a=\log_n k\) and \(d=\log_n D\). For \(0\le a\le1/3\)
+let \(\tau(a,d)\) be the smallest \(t\) with
+\begin{equation}\label{eq:envelope}
+ t\ge\max\{(1+a)/2,d\},\qquad
+  1-t\le a+V_*\big(2(t-d),2t-1-a\big).
+\end{equation}
+We claim a bound of \(n^{\tau(a,d)+o(1)}\) rounds. Indeed, for
+a prospective exponent \(t\) set
+\[
+         m_0=n^{1-t},\qquad W=n^{2t-1},\qquad H=n^{t-d},
+                   \qquad w=2t-1,\quad c=2(t-d).
+\]
+Fix any \(\xi>0\). The first constraint gives \(W\ge k\) and
+\(H\ge1\). It also covers all the operations outside the virtual
+computation, including the \(km\) public seed prices. The second
+constraint gives \(T\ge m_0 n^{-\sigma}\) in~\eqref{eq:virt}.
+Choose \(\sigma<\xi/3\). Using the high probability bound
+\(m=\soft(m_0)\) in~\eqref{eq:balance} gives \(O(n^{t+\xi})\)
+rounds. Rounding the budgets up to powers of two and using a
+factor-two estimate of \(D\) changes the exponents by
+\(O(1/\log n)\). We may always use the deterministic all-source
+search if the resulting budget exceeds \(n\).
+
+The minimum exists since \(t=1\) is feasible and the constraints
+are closed. For the first construction, replace \(V_*\) by \(V_0\)
+in~\eqref{eq:envelope}. Both functions are nondecreasing in each
+argument, so we can find either exponent by binary search, as in
+Figure~\ref{fig:rounds}.
+
+Write \(b=\max\{(1+a)/2,d\}\) and \(\delta=(1-3a)/26\).
+For \(t=b+\delta\), both arguments of \(V_*\) are at least
+\(2\delta\), and \(1-t-a\le12\delta=V_*(2\delta,2\delta)\).
+Thus \(\tau(a,d)\le b+\delta\), recovering~\eqref{eq:headline}
+for every \(D\).
+
+At \(t=b\), one argument of \(V\) vanishes. Since \(V(c,0)=c\)
+and \(V(0,w)=w\), the exponent \(b\) is feasible in~\eqref{eq:envelope}
+for either construction exactly when
+\[
+                  d\le (1+5a)/4 \quad\text{or}\quad d\ge 2/3 .
+\]
+For one source and \(1/4<d<2/3\), the exponent of Cao and Fineman's
+bound is \(t=(2+2d)/5\). At this value, \(c=2(t-d)\) and \(w=2t-1\)
+are positive and \(c+w=1-t\). Hence
+\(V_*(c,w)\ge V_0(c,w)>1-t\). Both constraints in~\eqref{eq:envelope}
+are strict for \(a=0\), so by continuity both constructions admit a
+smaller exponent.
+
+\subsection{A polylogarithmic overhead at small diameters}
+Using the explicit alternative~\eqref{eq:explicitcost} in
+Proposition~\ref{prop:exact} gives
+\begin{equation}\label{eq:simple}
+      \soft(n/m_0+km_0+m_0^2/A^2+D)+DA\smallo
+\end{equation}
+rounds. Set \(T_*=\max\{\sqrt{nk},(nD)^{2/5},D\}\), \(m_0=n/T_*\),
+\(A=\max(1,m_0/\sqrt{T_*})\). Then \(DA\le T_*\), giving \(T_*\smallo\)
+rounds for exact distances.
+
+In particular, for \(k\le n^{1/3}\) use \(T_*=\sqrt{nk}\) in these
+choices. For any fixed \(\delta_0>0\), if
+\[
+                          D\le n^{1/4-\delta_0} k^{5/4},
+\]
+then \(DA=Dn^{1/4}k^{-3/4}\le T_* n^{-\delta_0}\), which absorbs the
+subpolynomial layer overhead in~\eqref{eq:simple}. The word overhead is
+polylogarithmic. Hence \(\soft(\sqrt{nk}+D)\) holds in this range.
+
+\subsection{Verification and uniformity}
+A candidate set of physical labels can be checked in \(O(k+D)\) rounds.
+For every source demand a zero at that source, a positive integer in
+\([1,n-1]\) or infinity at every other vertex, all inequalities
+\(L(v)\le L(u)+1\) on arcs \((u,v)\), and a tight incoming arc at every
+finite nonsource. Vertices send their \(k\) labels to each neighbor and
+reduce one failure bit. The inequalities bound labels from above along
+every path. Following tight incoming arcs from a finite vertex reaches
+its source, proving the opposite inequality. The check works for all
+choices of randomness.
+
+This also permits one uniform algorithm with exponent \(\tau(a,d)+o(1)\)
+in the small-batch range. Here are details so that the limiting curve
+does not require a growing composition tree in the preceding proofs. Use
+the countable family of finite constructions with grid unit tending to
+zero, exponent slack tending to zero, finite rational choices of the
+local parameters in Section~\ref{sec:amplify}, and integer confidence
+and cutoff constants. Enumerate parameter choices in a fixed effective
+order, so that for each fixed slack and confidence some fixed index has
+the proved guarantee. Equivalently one may enumerate every finite tuple
+of the constants controlling that construction, including precision and
+depth caps. Use total procedures, with bounded loops and aborts on
+invalid parameters, underflow, list overflow or exhausted time. Every
+algorithm in the family uses a fixed packet convention, splitting longer
+words across as many physical rounds as needed.
+
+Run the first \(\ceil{\log_2 n}\) choices in round-robin order.
+At doubling simulated times large enough for the verification,
+check any completed simulation. Interleave a deterministic
+\(O(n+D)\)-round fallback using directed source detection to
+horizon \(n\)~\cite{LPP}. Stop at the first verified answer.
+For any fixed \(\xi>0\) and confidence exponent, a suitable choice
+is eventually present and loses only polylogarithmic time to
+simulation and verification. The same uniform procedure therefore
+takes \(O(n^{\tau(a,d)+\xi})\) rounds with high probability for every
+fixed \(\xi>0\). This proves Theorem~\ref{thm:main} assuming the
+virtual bounds. The small-diameter guarantee uses the explicit
+alternative directly.
+
+\section{Repeated distance queries}\label{sec:model}
+
+Theorem~\ref{thm:virtual} asks for a single batch of answers.
+To construct the shortcuts used in one such computation, we will
+need to answer a sequence of simpler questions about a fixed graph.
+The price vectors in the sequence can depend on earlier answers.
+We first specify exactly what must be reused.
+
+\para{Scales}
+We analyze virtual graphs with positive rational arc prices. All
+ratios between positive arc prices and working scales are polynomial
+in \(n\). Section~\ref{sec:precision} discusses their representation.
+Write \(\Ball_b^+(v)\) and \(\Ball_b^-(v)\) for the closed forward
+and backward balls of radius \(b\), both including \(v\).
+Our measure of the volume of a graph at this radius is
+\begin{equation}\label{eq:volume}
+           M_b(G)=\sum_{v\in V(G)}\min\{|\Ball_b^+(v)|,|\Ball_b^-(v)|\}.
+\end{equation}
+Thus \(m\le M_b(G)\le m^2\). The smaller ball matters.
+For example, in a complete bipartite graph oriented entirely from
+left to right, every vertex has a ball of size one in one of the
+two directions. Even when the graph has quadratically many arcs,
+its volume is only \(m\).
+
+\para{Queries and streams}
+A stream is a sequence of public seed vectors \(a_t\) on a fixed
+graph. We call each new input a tick. Several streams can supply
+an input at the same tick. The next input can depend on all the
+answers so far. A \emph{witness} for a finite report is a seed and
+a walk from it whose total price, including the starting price, is
+at most the report. We require existence of a witness. Publishing
+the walk itself is unnecessary. An ordinary relaxation from public
+prices sends one minimum per improving head, since that head knows
+all its incoming arcs.
+
+\begin{definition}[Repeated seeded distances]\label{def:service}
+For a fixed graph, radius \(B>0\) and accuracy \(0<\eta\le 1/16\) with
+\(\eta^{-1}=\polylog(n)\), a service \(\D(H,W,R;T)\) has a preparation
+followed by at most \(R\) streams in parallel. A stream supplies
+successive public vectors \(a_t\). For each query it obtains a public
+upper estimate, possibly infinity, satisfying
+\begin{equation}\label{eq:service}
+  d_{a_t}(v)\le \widehat d_t(v),\qquad
+ d_{a_t}(v)\le B \ \Longrightarrow\ \widehat d_t(v)\le d_{a_t}(v)+\eta B.
+\end{equation}
+Each finite report has a real witness of no greater price. Omit prices
+over \((1+\eta)B\) and return zero exactly at zero releases. For
+consecutive queries in one stream require
+\begin{equation}\label{eq:chron}
+                      d_{a_t}(v)\le16B \ \Longrightarrow\ a_{t+1}(v)=0.
+\end{equation}
+No condition applies to a single query. The preparation and each joint
+input tick require \(H\smallo\) layers apiece. The \emph{total} public
+word count, including preparation, all streams and all ticks, is at most
+\begin{equation}\label{eq:cost}
+                        W(m+M_{\Lambda B}(G)/T)\smallo ,
+\end{equation}
+where \(\Lambda=\polylog(n)\) is fixed by the construction. Seed vectors
+are public. Previously known zero entries need no messages.
+\end{definition}
+
+The depth bound applies separately to preparation and to each joint
+tick. The word bound applies once to the whole history. In
+particular,~\eqref{eq:chron} ensures that every vertex given a
+finite report becomes a permanent zero seed on the next tick of
+its stream. The guarantees must hold with high probability over
+polynomially many calls in a valid adaptive execution. The
+algorithm need not know \(M_{\Lambda B}\). We take \(H,T\ge1\)
+and \(W\ge R\ge1\), allowing constant factors for rounding.
+
+\begin{theorem}[Base and composition]\label{thm:compose}
+The base \(\D(1,W,R;W)\) is available. For \(1\le A\le H\),
+\(R\le Q\le W\) and \(X\ge Q\), two procedures can be composed by
+the rule
+\begin{equation}\label{eq:rule}
+ \underbrace{\D(H,W,Q;X)}_{\text{I}},
+ \qquad
+ \underbrace{\D(H/A,W/R,1;X/Q)}_{\text{II}}
+             \quad\Longrightarrow\quad
+                 \D(H,W,R;A^2X).
+\end{equation}
+Each premise is available at the requested inverse-polylogarithmic
+accuracies. We first use finite trees of this rule from the base. In
+Section~\ref{sec:rates} we give a weaker sufficient hypothesis for I and
+additional rules for constructing it.
+\end{theorem}
+
+To see the role of the two premises, consider a search with \(A\)
+successive steps. Before the search starts, I prepares distances
+to and from \(Q\) pilots. It may use the entire layer budget \(H\).
+During the search, II processes smaller groups at a budget of
+\(H/A\) layers per step. Splitting the work among streams costs a
+factor \(R\), and sampling saves a factor \(Q\) in local volume.
+The shortcut construction supplies the additional factor \(A^2\)
+in~\eqref{eq:rule} by controlling the sum of squared block sizes.
+
+The proof has two parts. Sections~\ref{sec:sample} and
+\ref{sec:frozen} implement a block query given the two premises.
+Sections~\ref{sec:scans}--\ref{sec:assemble} construct the blocks
+and use these queries to implement the conclusion. The construction
+of a block uses the earlier procedures on an explicitly specified
+graph, so it does not invoke the conclusion recursively.
+
+\section{Sampling that tolerates adaptive restrictions}\label{sec:sample}
+
+A sample must control the volume of a set chosen \emph{using} the
+sample. Later we will use the same conclusion after subtracting
+different potentials for different sources. A set \(X_0\) is successor
+closed if every vertex reachable from it remains in it.
+
+\begin{lemma}[Two endpoints]\label{lem:sample}
+Fix a graph \(G\) on \(m\) vertices before drawing a uniform
+\(Q\)-subset \(P\) for \(1\le Q\le m\). With high probability the
+following holds simultaneously. Take any successor-closed \(X_0\),
+positive reweighted graph \(G'\) on \(X_0\) with
+\[
+                   w'(x,y)=c_0(w(x,y)+\pi(x)-\pi(y)),\qquad c_0>0,
+\]
+and \(s>0\). Parameters and potential values have a fixed
+polylogarithmic bit bound. Let \(d'\) denote distances in \(G'\). For
+any \(J\subseteq X_0\), if there are no \(x,y\in J,\ p\in P\cap X_0\)
+with
+\begin{equation}\label{eq:no-pilot}
+                        d'(x,p)+d'(p,y)\le 2s ,
+\end{equation}
+then both of the following bounds hold.
+\begin{enumerate}
+\item The union of the vertices on \emph{all} walks in \(G'\)
+of price at most \(2s\) whose endpoints are in \(J\) has size
+\(\soft(|J|m/Q)\). Internal vertices may be outside \(J\).
+\item The volume of the induced subgraph satisfies
+\(M_s(G'[J])\le\soft(|J|m/Q)\).
+\end{enumerate}
+For the first application take \(X_0=V(G)\), \(c_0=1\)
+and \(\pi=0\).
+\end{lemma}
+\begin{proof}
+For \(C\subseteq V(G)\) let \(D_C\) be the set of vertices \(p\) satisfying
+\[
+          c_0\big(d_G(x,p)+d_G(p,y)+\pi(x)-\pi(y)\big)\le2s
+                           \quad\text{for some }x,y\in C .
+\]
+Infinite summands are excluded. For \(C\subseteq X_0\) any such \(p\) is
+in \(X_0\) and the displayed expression equals the left side
+of~\eqref{eq:no-pilot}. The potential at \(p\) cancels. The set depends
+only on \(G,C,c_0,s\) and the \emph{endpoint} values of \(\pi\). There
+are at most \(2^{O(j\polylog(n))}\) possible sets for \(|C|=j\ge1\). The
+probability the sample misses one fixed set is at most
+\(\exp(-Q|D_C|/m)\). A union bound shows that every missed set has size
+\(\soft(jm/Q)\) simultaneously.
+
+Taking \(C=J\) proves the first assertion. For the second we
+will choose \(C\) much smaller, so that this bound pays for
+vertices with large balls in both directions.
+
+Fix an eligible nonempty \(J\). For a dyadic \(b\le |J|\),
+choose a set \(C\subseteq J\) of size \(O((|J|/b)\log n)\)
+meeting both restricted radius-\(s\) balls at every vertex whose
+two balls have size at least \(b\). Such a set exists by the
+usual hitting-set bound~\cite[Lemma~2.5]{FN}. Each such vertex
+\(v\) lies on a walk \(x\to v\to y\) of price at most
+\(2s\), with \(x,y\in C\), so \(v\in D_C\).
+Since \(D_C\subseteq D_J\), the pilot sample missed \(D_C\).
+Consequently
+\[
+ \big|\{v\in J:\min(|\Ball_s^+(v)|,|\Ball_s^-(v)|)\ge b\}\big|
+      \le\soft\left(\frac{|J|m}{bQ}\right)
+\]
+where the balls are taken in \(G'[J]\).
+Multiply by \(2b\) and sum over dyadic \(b\) to obtain the
+second assertion. The choice of \(C\) is only for the proof.
+\end{proof}
+
+One can also have an extra public source with outgoing arcs and no
+incoming arcs, omitted from the sample. Apply the lemma to \(J\) with
+that source removed. At every other vertex the smaller count can
+increase by at most one on restoring it, and the extra source has
+smaller count one. The extra cost \(O(|J|)\) is absorbed.
+
+\section{Serving a frozen block}\label{sec:frozen}
+
+A \emph{block} records a public set of \(z\) vertices,
+together with the graph \(F\) induced on them when the
+block was created. Its arc prices remain fixed. We call this the
+raw graph of the block, in contrast to the complete set of
+distances it represents. Those distances need not be public. The
+argument also applies to any fixed induced restriction of \(F\).
+Write \(b\) for the block's cutoff and \(B\) for the scale of its
+parent search.
+
+\begin{lemma}[Frozen block]\label{lem:block}
+Assume the two premises of~\eqref{eq:rule}. Let \(S_t\) be nondecreasing
+public sets of zero seeds in each of at most \(R\) streams. Write
+\(d_t(v)=d_F(S_t,v)\). For a fixed positive integer \(\ell=\polylog(n)\)
+suppose
+\begin{equation}\label{eq:lag}
+               d_t(v)\le4b\quad\Longrightarrow\quad v\in S_{t+\ell}
+                  \quad\text{if that tick exists in this stream}.
+\end{equation}
+For each input tick return a set containing every vertex with
+\(d_t(v)\le b\) and only vertices with \(d_t(v)\le(1+\eta)b\). The
+preparation uses \(H\smallo\) layers, each online tick \((H/A)\smallo\)
+layers, and all operations together use at most
+\begin{equation}\label{eq:block}
+                           W(z+z^2/X)\smallo
+\end{equation}
+words. Membership already known to the public needs no announcement.
+\end{lemma}
+
+\subsection{Prices supplied by the sample}
+If \(z\le Q\) disclose the graph, at cost \(z^2\le Wz\). Otherwise
+choose \(Q\) vertices \(P\) uniformly. Apply I on the graph and the
+transpose with one single query per sampled vertex at radius \(8b\) and
+additive accuracy \(e\) to be set below. These are two batches with
+\(Q\) streams each. Since the volume is at most \(z^2\), the work
+fits~\eqref{eq:block}. Missing entries are infinity. Denote the public
+tables by \(\widehat d\). If the two orientations supply different
+estimates for the same ordered pair, keep the smaller one.
+
+For \(p\in P\) let \(\bar h_t(p)=\min_{x\in S_t}\widehat d(x,p)\) and
+\(h_t(p)=\min(5b,\bar h_t(p))\). Thus \(h_t(p)\) estimates
+\(\min(5b,d_t(p))\) from above within \(e\). Compute publicly
+\begin{align*}
+ L_t(v)&=\max\big(0,\max_{p\in P}(h_t(p)-e-\widehat d(v,p))\big),\\
+ U_t(v)&=\min_{p\in P}(\bar h_t(p)+\widehat d(p,v)).
+\end{align*}
+They satisfy \(0\le L_t\le d_t\le U_t\), and both are nonincreasing in
+\(t\). For \(d_F(u,v)\le b\),
+\begin{equation}\label{eq:price-mon}
+                         L_t(v)\le L_t(u)+d_F(u,v)+e.
+\end{equation}
+Indeed a positive maximizing term has \(d_F(v,p)<5b\), so
+\(d_F(u,p)\le6b\). Both entries are available and \(\widehat d(u,p)\le
+d_F(u,v)+\widehat d(v,p)+e\). In particular we can
+apply~\eqref{eq:price-mon} to an entire subpath, paying the error just
+once.
+
+Let \(0<s\le b/10\) and \(e\le s/100\). For any common threshold \(0\le
+h\le 3b\), suppose a vertex set \(J\) satisfies
+\begin{equation}\label{eq:strip}
+                 L_t(x)\le h,\qquad U_t(x)>h+4s\quad(x\in J).
+\end{equation}
+There are no \(x,y\in J,\ p\in P\) satisfying~\eqref{eq:no-pilot} in
+\(F\). Otherwise \(h_t(p)\le h+d_F(x,p)+2e<5b\). The cap is inactive, so
+\(
+ U_t(y)\le h+d_F(x,p)+d_F(p,y)+3e\le h+2s+3e
+\),
+a contradiction. Lemma~\ref{lem:sample} therefore gives
+\begin{equation}\label{eq:strip-volume}
+                          M_s(F[J])\le\soft(|J|z/Q).
+\end{equation}
+
+\subsection{Activation times}
+Use a polynomial upper bound \(N\) on the number of ticks of a stream,
+including empty ticks. At \(t\) let the recent times be
+\(t-\ell+1,\ldots,t\), truncated at the start. Represent the older
+prefix through \(t-\ell\) by the binary expansion of its length into
+adjacent dyadic intervals. Insert a singleton when its date enters that
+prefix and merge adjacent equal-length final intervals. There are at
+most \(k_0=\ceil{\log_2(2N)}+1\) live old intervals. Each date
+participates in at most \(k_0+1\) builds counting merges. The number of
+intervals and the endpoint dates are public.
+
+Use \(k_0+2\) equally spaced thresholds in \([b,2b]\), including the
+endpoints. For each threshold \(h\), a vertex activates at its first
+date with \(L_t(v)\le h\). Set
+\[
+              s=\frac{\eta b}{1000(k_0+2)},\qquad e=s/100.
+\]
+Store the following graphs separately for each threshold.
+\begin{itemize}
+\item For an old interval ending at date \(\tau\), at its creation take
+the vertices with activation dates in this interval and remove those
+with \(U_\tau(v)\le3b\). Such vertices are now seeds by~\eqref{eq:lag},
+since the current tick is at least \(\tau+\ell\). They remain seeds. On
+the retained vertex set freeze the induced graph for the lifetime of
+this interval. At date \(\tau\) its members satisfied~\eqref{eq:strip}
+with threshold \(2b\).
+\item Combine all recent activation dates at this threshold. At tick
+\(t\) omit each vertex satisfying \(U_t(v)-L_t(v)\le10s\). Put the other
+recent members in every strip
+\begin{equation}\label{eq:recent}
+                 h'-3s\le L_t(v)\le h',\quad U_t(v)>h'+4s,
+                       \qquad h'\in s\mathbb Z\cap[0,3b].
+\end{equation}
+Make these induced graphs anew. Each member occurs in at most four
+strips, and is recent for at most \(\ell\) ticks per threshold.
+\end{itemize}
+All builds satisfy~\eqref{eq:strip-volume} at creation. The total size
+charged on creation, over one whole stream, is \(\soft(z)\). A frozen
+old graph can include vertices that later become well priced or become
+seeds. Leaving them in that graph does not change its bound.
+
+\subsection{Covering the part of a shortest path that remains}
+Call a vertex well priced if \(U_t-L_t\le10s\). Use \(U_t\) there as a
+seed offer wherever it is below the output cap, including at vertices of
+older graphs. For a shortest path to a vertex of distance at most \(b\),
+restart at its last zero seed or well priced vertex. The offer there is
+at most \(10s\) above the price of its prefix. If the path continues,
+the first edge after restarting can be taken ordinarily.
+
+Consider a subpath of length at most \(s/10\) thereafter. All its
+vertices are active for every threshold, since \(L_t\le b\), and none is
+a zero seed or well priced. For each old right endpoint \(\tau\), the
+values of \(L_\tau\) along this subpath stay between their running
+minimum and that minimum plus \(s/10+e\), by~\eqref{eq:price-mon}. The
+same holds at the present time \(t\). Round each running minimum down to
+a multiple of \(s\). Split the subpath whenever any of these rounded
+values changes. Each coordinate is nonincreasing in the path order and
+in \([0,5b]\), so at most
+\[
+                   K_0=1+(k_0+1)\ceil{5b/s}
+\]
+runs result. Inside a run every \(L_\tau\) has range less than \(2s\).
+Since threshold spacing is \(b/(k_0+1)>2s\), at any old endpoint at most
+one threshold has nonconstant activity on this run. Hence there exists
+one threshold with constant activity status at \emph{every} old right
+endpoint throughout the run.
+
+By monotonicity in time this puts the entire run in one old activation
+interval or the combined recent group. A vertex removed from an old
+interval would now be a seed. For a recent run choose \(h'\) to be the
+maximum \(L_t\) on it rounded up to a multiple of \(s\). Its range and
+the gap \(U_t-L_t>10s\) place all vertices in the same
+strip~\eqref{eq:recent}. The choice need only exist. The implementation
+uses all stored groups in parallel.
+
+\subsection{Following the runs}
+Fix \(K_1=10(K_0+2)\). First request accuracy \(\eta'=\eta/(100K_1)\) of
+II. Let \(\Lambda'\ge1\) be its volume enlargement for that accuracy.
+Take \(r=s/(100\Lambda')\). This order of choices avoids an implicit
+dependence of the accuracy on its own enlargement. Every stored graph
+satisfies
+\begin{equation}\label{eq:childvol}
+                M_{2\Lambda' r}(F[J])\le\soft(|J|z/Q).
+\end{equation}
+Prepare II on construction of each graph at radius \(2r\).
+
+Begin with the public zero and well priced offers. Keep the least price,
+discarding proposals above \((1+\eta)b\) throughout. Perform
+\(\ceil{K_1(1+b/r)}\) passes. Each consists of one ordinary relaxation
+of all arcs of \(F\), and a parallel round of calls to II on all stored
+graphs. In each graph bucket the current finite prices in intervals
+\([jr,(j+1)r)\). For a bucket give the corresponding vertices their
+offsets above \(jr\), give every actual zero seed in the graph offset
+zero \emph{in every bucket}, and set other offsets to infinity. Restore
+\(jr\) to outputs. An actual zero may receive this larger restored price
+without harm. Use separate copies of II per pass number, bucket and tick
+residue modulo \(\ell\). There are polylogarithmically many of them.
+Keep using each copy throughout the life of its graph, including empty
+calls with the actual zeros retained.
+
+All finite prices have real witnesses. At a copy of II, suppose the
+submitted offsets allow reaching \(v\) within \(16(2r)\). Restoring the
+bucket base certifies \(d_t(v)\le(1+\eta)b+32r<4b\). This also holds for
+the duplicated zeros, since a bucket base never exceeds the cap. At the
+next call of this same residue, if the graph is still live, \(v\) is an
+actual zero in every bucket by~\eqref{eq:lag}. Thus~\eqref{eq:chron}
+holds for every copy.
+
+Each run of cost at most \(r\) within a stored graph can be followed
+from any currently priced initial vertex by its bucket's call. The
+offset is below \(r\), so the added error is at most \(2\eta'r\). After
+the restart edge, split the remaining path greedily into maximal pieces
+of cost at most \(r\), treating any heavier single arc as a separate
+part. At most \(2(1+b/r)\) parts result, as any two consecutive parts
+together cost more than \(r\). Every light part has at most \(K_0\)
+stored runs with single joining edges by the preceding argument.
+Ordinary relaxations handle all heavy and joining arcs. There are enough
+passes to follow these steps in order. The overestimate including the
+restart is at most
+\begin{equation}\label{eq:patherror}
+                   10s+2\eta' r\ceil{K_1(1+b/r)}\le\eta b .
+\end{equation}
+This bound applies on every prefix, so no required proposal is lost by
+clipping. The remaining finite entries are the requested set.
+
+\para{Resource calculation}
+A family's copies of II are charged once per creation.
+With~\eqref{eq:childvol}, their combined cost for one stream is
+\[
+ \frac{W}{R}\sum_{\rm builds}
+   \left(|J|+\frac{M_{2\Lambda'r}(F[J])}{X/Q}\right)\smallo
+            \ \le\ \frac{W}{R}(z+z^2/X)\smallo .
+\]
+Each nonzero head announcing an ordinary offer has
+\(d_t(v)\le(1+\eta)b\). From its first such announcement it is a zero
+seed within \(\ell\) ticks, or the stream ends sooner. There are only
+polylogarithmically many passes per tick. Thus ordinary offers cost
+\(\soft(z)\) per stream in total. Results of children and the
+sample-dependent vertex sets are already public. All streams together
+fit~\eqref{eq:block}, including I. A tick needs at most
+polylogarithmically many dependent builds and calls of II in parallel
+batches, giving the stated depth. This proves Lemma~\ref{lem:block}.
+
+\section{Distance scans with implicit arcs}\label{sec:scans}
+
+We now construct the service in the conclusion of
+Theorem~\ref{thm:compose}. Its input is \(G\) of size \(m\), radius
+\(B\) and accuracy \(\eta\). We build a succession of graphs in \(O(\log
+n)\) stages and then use the final graph for the queries. Within a stage
+every procedure reads the same snapshot. The structure draws on directed
+hopset constructions~\cite{CFR,HLMT}. The proofs below account for the
+use of restricted frozen graphs and nonunique approximate answers.
+
+\subsection{The reference graph}
+Write \(R_0\) for the raw graph of a snapshot, consisting of the input
+arcs and public shortcuts (stars) already installed. A star has a path
+in the input graph of price at most its own price. Retain all old raw
+arcs. A block with vertex set \(U\) remembers the raw graph \(F_U\)
+induced there at birth, before any other additions in that same stage.
+No distances in \(F_U\) are assumed public. In a domain \(S\) form the
+conceptual graph \(K(S)\) from \(R_0[S]\) and the arcs
+\begin{equation}\label{eq:blockarc}
+              x\longrightarrow y,\qquad
+          w=d_{F_U[U\cap S]}(x,y)<\infty,\qquad x\ne y ,
+\end{equation}
+for every block \(U\) from an earlier stage.
+Figure~\ref{fig:restrict} explains why we take the restriction
+inside the distance in~\eqref{eq:blockarc}. Restriction can
+increase a distance even if it keeps both endpoints.
+
+\begin{figure}[!htb]
+\centering
+\begin{tikzpicture}[path sketch]
+\foreach \a in {0,7.0}{
+ \begin{scope}[xshift=\a cm]
+ \ifdim\a pt=0pt
+  \draw[rounded corners=6pt,black!50,fill=black!2]
+     (-.55,-1.43) rectangle (5.15,1.5);
+  \node[anchor=north west] at (-.45,1.45) {\(U\)};
+  \def\uppercolor{pathteal}
+  \def\lowercolor{black!65}
+ \else
+  \draw[rounded corners=6pt,black!50,fill=black!2]
+     (-.55,-1.43) rectangle (5.15,.45);
+  \node[anchor=north west] at (-.38,-.84) {\(U\cap S\)};
+  \def\uppercolor{black!32}
+  \def\lowercolor{pathteal}
+ \fi
+ \node[port dot,label=left:\(x\)] (x) at (0,0) {};
+ \node[port dot,label=right:\(y\)] (y) at (4.6,0) {};
+ \node[port dot,draw=\uppercolor,label={[text=\uppercolor]above:\(p\)}] (p) at (2.3,.88) {};
+ \node[port dot,label=below:\(q\)] (q) at (2.3,-.80) {};
+ \draw[path arrow,\uppercolor] (x.center)--node[above] {\(1\)} (p.center);
+ \draw[path arrow,\uppercolor] (p.center)--node[above] {\(1\)} (y.center);
+ \draw[path arrow,\lowercolor] (x.center)--node[below] {\(2\)} (q.center);
+ \draw[path arrow,\lowercolor] (q.center)--node[below] {\(2\)} (y.center);
+ \ifdim\a pt=0pt
+   \node at (2.3,-1.83) {\(d_{F_U}(x,y)=2\)};
+ \else
+   \node at (2.3,-1.83) {\(d_{F_U[U\cap S]}(x,y)=4\)};
+ \fi
+ \end{scope}
+}
+\end{tikzpicture}
+\caption{A block before and after restriction. The cheaper path
+uses \(p\), which is outside the new domain. Keeping the old
+distance between \(x\) and \(y\) would hide this loss.}
+\label{fig:restrict}
+\end{figure}
+
+For a scale \(\Delta\) use \(K_\alpha(S)\) which raises every price of
+\(K(S)\), including each~\eqref{eq:blockarc}, to at least \(\alpha>0\).
+The floor applies \emph{after} taking a raw distance. Fix one shortest
+raw path to witness each use of~\eqref{eq:blockarc}. For a raw arc use
+itself as its witness. Three facts will be used repeatedly.
+\begin{enumerate}
+\item An arc survives a further restriction at its original price if its
+whole raw witness stays in the domain.
+\item A fragment between two positions in order on that witness has a
+connection in the same reference graph of price at most the full
+reference arc, by the same block. Equal endpoints need no arc.
+\item The sum of the raw prices on an expanded walk is at most the sum
+of the corresponding reference prices. A fragment of the expanded walk
+can be followed in the reference graph at cost at most the sum of the
+reference prices of the original arcs it meets.
+\end{enumerate}
+A raw arc that is itself a star need not have a path inside the current
+domain. Its price remains sound in the full input graph. This
+distinction allows us to use unrestricted input balls for the volume
+bound.
+
+\para{Parameter order}
+Let \(L=\ceil{\log(2n)}\), with natural logarithms unless otherwise stated. Choose
+\[
+           \gamma=\eta/(C L^5),\quad
+           \kappa=\max(2,L),\quad
+           \lambda=(100K\kappa L)^6 ,
+\]
+where \(C,K\) are sufficiently large constants. Choose an integer
+\(J=\ceil{C\lambda^3 L^{10}/\gamma^2}\) and put \(\delta=1/J\),
+\(P_0=J^2\). For a hop parameter \(h\ge100J\) put
+\begin{equation}\label{eq:clock}
+             \alpha=\frac{\gamma\Delta}{100h},\qquad
+             \beta=\frac{\alpha}{J}.
+\end{equation}
+All \(\Delta\) are at most \(4B\). We will be free to fix \(h=A\smallo\)
+once the bound on the number of replacement arcs is known. That bound
+will use only the total reference length of the walk, independently of
+\(h\). Each child service chooses its own parameters.
+
+\subsection{Arrival and error bounds}
+Use nonnegative public releases, with infinity allowed, and a cutoff
+\(O(\Delta L^3)\). A scan uses ticks of price \(\beta\), rounding each
+release up. A vertex settles at its first arrival. Let \(S_t\) be the
+public prefix through tick \(t\), including releases and scheduled
+arrivals at that time. Use the following two types of arrivals.
+\begin{enumerate}
+\item Each raw arc schedules its head \(\ceil{\max(w,\alpha)/\beta}\)
+ticks after its tail settles. The owner of the head knows the required
+row.
+\item For each nonempty old block restriction and each integer \(p\)
+from \(J\) to \(P_0\), use a separate instance of Lemma~\ref{lem:block}
+at radius \(b=p\beta\) and gap \(\delta\). Submit \(S_t\cap U\) at tick
+\(t\) and schedule the answer at tick \(t+p\).
+\end{enumerate}
+All instances for the scan can be prepared concurrently. Reverse
+searches use transposed graphs. It is harmless to compute answers whose
+scheduled delivery is after the cutoff and ignore them.
+
+\begin{lemma}[Comparison with a fixed metric]\label{lem:scan}
+Write \(f(v)\) for the minimum release plus distance in \(K_\alpha(S)\).
+If \(v\) settles at time \(T_v\) in price units, then
+\(f(v)\le(1+\delta)T_v\). It settles by \((1+C_0\delta)f(v)+\beta\)
+whenever that much time is allowed. With releases zero or infinity, the
+final \(\beta\) can be omitted. Here \(C_0\) is an absolute constant.
+The block inputs satisfy~\eqref{eq:lag} with \(\ell=20P_0\).
+\end{lemma}
+\begin{proof}
+Induct on arrivals. Each new block arrival has a predecessor already in
+its submitted prefix and a raw path of price at most
+\((1+\delta)p\beta\). The floor is at most \(p\beta\). This implies the
+first claim with no accumulation of multiplicative errors across arcs.
+
+For the converse, a raw arc or a block arc of reference price \(w\le
+P_0\beta\) can be followed within \(w+\beta\le(1+\delta)w\) using the
+rounded price, with a block call at \(p=\ceil{w/\beta}\) in the latter
+case. Longer raw arcs use their direct rule. For a longer block arc,
+split its raw witness greedily into maximal chunks of cost at most
+\(P_0\beta\), keeping an oversized single raw arc as a separate part. At
+most \(2(1+w/(P_0\beta))\) parts result. Each light part costs at most
+its raw price plus \(\alpha+\beta\), by the block call for its floored
+and rounded price. Each heavy part uses its raw arc. As
+\(P_0\beta=J\alpha\) and \(w>P_0\beta\), the total time is at most
+\((1+C_0\delta)w\). This proof works for any such raw block path, even
+if it is not shortest. Follow the reference path one step at a time and
+include the single initial release rounding. An earlier arrival still
+belongs to the relevant prefix.
+
+For a submitted block prefix at tick \(t\), any path of raw cost at most
+\(4p\beta\) in that block can be followed within \(20P_0\) ticks, by the
+same argument or a single call when its cost is below the floor. This
+proves~\eqref{eq:lag} whenever the deadline is inside the scan. This
+reasoning is a forward induction on time. A first violated deadline
+would already have received the earlier answers required to produce its
+arrival. Before the first violation, any input prefix meeting all
+deadlines due so far can be extended by making every vertex a seed
+thereafter. No answer depends on seeing future inputs.
+\end{proof}
+
+With zero releases multiply observed times by \(1+\delta\) for witnessed
+estimates with relative error at most \(C_1\delta\) on the required
+search range, allowing slack in the horizon. Diagonal zeros are exact.
+Arbitrary nonnegative releases give an extra absolute error \(2\beta\).
+The estimates need not be mutually consistent. Each scan uses
+\(h\polylog(n)\) ticks.
+
+\para{Across resets}
+Setup scans use fresh instances. On the final graph take \(\Delta=B\),
+fixed cutoff \(2B\) (through the last tick at most that cost), and keep
+the same block instances throughout each stream. Discard any pending
+arrivals at a reset. If an input vertex settled, its true seeded price
+in \(G\) is at most \((1+\delta)2B\). Any vertex within raw block
+distance \(4p\beta\) of that prefix has true price at most
+\[
+                        (1+\delta)2B+4P_0\beta<16B.
+\]
+It is a zero release at the first tick of the next query
+by~\eqref{eq:chron}. All zeros persist. Thus the input prefixes on each
+block are increasing even across resets and outstanding deadlines are
+met. All raw first arrivals require at most one announcement per vertex
+per setup scan, or per vertex per final stream over its lifetime.
+
+\subsection{Recovering short lists from approximate minima}\label{sec:mask}
+
+We use the hashing procedure for short terminal lists
+in~\cite[Section~6.1]{Ancona}. We specify how to allow error in
+the minima. Fix a vertex and true scores \(a_i\) of the possible
+starting names before choosing the hashes. A scan on a set of starts
+returns an upper bound on the minimum score in this set, with
+additive error at most \(e_0\) if that minimum is at most \(q+e_0\).
+Here \(q\) may depend on the vertex. Suppose at most \(P'\ge1\)
+scores are at most \(q+2e_0\).
+
+In each of \(O(\log n)\) repetitions hash the names independently
+into \(\ceil{2P'}\) bins. Each bin is a mask for one scan. For name
+\(i\), take the maximum \(A_i\) of the reports from its bins and
+return it if \(A_i\le q+e_0\). With high probability each name at
+each vertex has a bin with no \emph{other} name of score at most
+\(q+2e_0\), by the isolation bound of~\cite{Ancona}. In that bin an
+accepted name must itself be the minimizer, so \(A_i\ge a_i\).
+For \(a_i\le q\) every bin of \(i\) reports at most \(a_i+e_0\).
+Hence all required names are returned. For every accepted name we
+also have \(a_i\le q+e_0\), so every bin satisfies its approximation
+guarantee. In particular a relative error guarantee on the minima
+carries over to \(A_i\). This argument works for any admissible
+reports after the masks have been drawn.
+
+\section{Localizing the work of a stage}\label{sec:local}
+
+At a fixed scale write \(d_\alpha\) for distances on the full
+reference graph. We need small cells that keep long raw witnesses
+intact. As in random-shift decompositions~\cite{MPX}, a center
+competes for a vertex by adding a random starting time to a
+distance. We use the logarithm of an exponential random variable,
+with the rate chosen to favor centers with small forward balls.
+In the directed setting the probability of a change of center
+depends on both endpoints. The extra terms will telescope along
+the walk.
+
+\begin{lemma}[Cell cover]\label{lem:local}
+In \(\polylog(n)\) batches of bounded scans, obtain a public family of
+cells covering the vertices with membership multiplicity \(O(L^2)\) and
+\begin{equation}\label{eq:cells}
+                    \sum_C |C|^2\le\soft(M_{\Lambda B}(G))
+\end{equation}
+with high probability, for a sufficiently large \(\Lambda=O(L^3)\). For
+each fixed reference walk of length at most \(3\Delta\) with its fixed
+raw witnesses, with constant probability one can set aside \(O(L^2)\) of
+its original arcs so that every remaining run, with all its raw
+vertices, lies in one cell.
+\end{lemma}
+\begin{proof}
+Put \(b=C_2\Delta L^3\), with \(C_2\) chosen below. Let \(b_t^\pm(v)\)
+denote the two reference ball sizes at radius \(t\). Estimate by powers
+of two
+\[
+                b_b^\pm(v)/2\le \widehat b^\pm(v)\le4b_{2b}^\pm(v).
+\]
+For the forward count, take \(O(\log n)\) independent vertex samples per
+rate \(2^{-j}\), including rate one, and use reverse scans to test
+whether the estimated distance to a sample is at most \(3b/2\). A hit
+within \(b\) suffices and one within \(2b\) is necessary. True hit
+probabilities on the small ball are at least \(1-e^{-1}\) when \(2^j\le
+b_b^+\), and on the large ball at most \(1/4\) when \(2^j\ge4
+b_{2b}^+\). Take the largest scale \(2^j\) with at least half positive
+tests. Concentration of the two true tests suffices, even for dependent
+scan errors. Transpose for the other direction.
+
+For the forward family use independent mean-one exponentials \(E_z\).
+Give each center \(z\) a rate \(\mu_z=n^{-C_3\log_2\widehat b^+(z)}\)
+and scores
+\[
+                  c_z(v)=\Delta\log(E_z/\mu_z)+d_\alpha(z,v).
+\]
+With high probability all \(|\log E_z|\le C_4 L\). Take \(C_3\)
+sufficiently large compared to \(C_4\), and then \(C_2\) sufficiently
+large. A common deterministic shift puts the releases in \([0,b/2]\) on
+this event. At each \(v\) let \(g(v)\) be the true minimum shifted
+score. One delayed scan obtains a value within \(\Delta/1000\) since
+\(\delta b+\beta\ll\Delta\). Use Section~\ref{sec:mask} with threshold
+this estimate plus \(\Delta/50\), and error allowance \(\Delta/1000\).
+Use enough slack in the cutoff to include all relevant scores. The list
+includes every true winner and only names of score at most
+\(g(v)+\Delta/10\).
+
+To justify the list sizes, condition on the size estimates and put
+\[
+            w_z(v)=\mu_z\exp(-d_\alpha(z,v)/\Delta),\qquad
+            Z(v)=\sum_z w_z(v).
+\]
+Exponentiating the unshifted scores divided by \(\Delta\) gives an
+exponential race of rates \(w_z(v)\). With high probability its minimum
+is at most \(C_5L/Z(v)\). All centers within \(\Delta\) of the best
+score then have race values at most \(e C_5 L/Z(v)\). Before
+conditioning on the minimum, the indicators for this deterministic
+cutoff are independent with total expectation at most \(e C_5 L\). A
+tail bound and a union bound give \(O(L)\) candidates at every vertex,
+including the larger lists for masking.
+
+If \(v\) belongs to center \(z\)'s cell, the self competitor implies
+\(d_\alpha(z,v)\le b\) and \(\widehat b^+(z)\le\widehat b^+(v)\). The
+offset penalty for the next larger dyadic estimate exceeds the whole
+allowed exponential noise plus slack. The cell therefore has size at
+most \(b_b^+(z)\le8 b_{2b}^+(v)\). Intersect these cells with an
+independent transposed family for the backward counts. Each vertex
+occurs \(O(L^2)\) times. Reference walks have real witnesses in \(G\),
+and \(2b\le\Lambda B\) for a large enough constant. Summing the upper
+bound on cell size over all memberships gives~\eqref{eq:cells}.
+
+It remains to handle internal raw vertices. Fix a reference arc \(u\to
+v\) of price \(w\). If \(c_z(u)+2w<c_y(v)\) for every \(y\ne z\), then
+\(z\) wins at both ends and everywhere on the expansion. This follows
+from the fragment bound of Section~\ref{sec:scans}. For one \(z\) this
+event has probability
+\[
+ \frac{w_z(u)}{w_z(u)+e^{2w/\Delta}\sum_{y\ne z}w_y(v)}
+             \ \ge\ e^{-2w/\Delta}w_z(u)/Z(v),
+\]
+since \(w_z(u)\le e^{w/\Delta}w_z(v)\). The winning events are disjoint.
+The probability of a change of winner anywhere on the expansion is at
+most
+\[
+      1-e^{-2w/\Delta}Z(u)/Z(v)
+                     \ \le\ 2w/\Delta+\log Z(v)-\log Z(u).
+\]
+Sum along the walk. The logarithms telescope and each has absolute value
+\(O(L^2)\) by the self competitor. Do the same in reverse. Thus
+\(O(L^2)\) arcs change winners in expectation, regardless of the number
+of internal vertices. Apply Markov's inequality and set aside those
+arcs. Each remaining run has constant true winners in both directions.
+The implemented cells contain these winners' memberships except on the
+separately charged failure event.
+
+For a finite implementation couple the releases to continuous
+exponentials. Truncate to the stated log range and approximate the
+logarithms by a grid within \(10^{-5}\), using sufficiently many random
+bits. On the truncated range the inverse distribution for \(\log E_z\)
+has polynomially bounded derivative if we also discard the top and
+bottom inverse-polynomial probability tails. A polynomially fine grid
+thus suffices. Round releases upward, enlarging the scan allowance by
+this error. The displayed score margins can accommodate it since the
+scan error is \(o(\Delta/1000)\). There is no need to resolve a
+vanishingly small gap between two winners.
+\end{proof}
+
+\section{A shortcut trial inside one cell}\label{sec:pivots}
+
+Fix the initial domain \(S_0\) of a cell of size \(z\). A trial
+adds stars and new block vertex sets to the next snapshot.
+The early levels follow the path-splitting argument of Cao, Fineman
+and Russell~\cite[Lemma~8]{CFR}. The late levels use the prefix
+and suffix construction of Hoppenworth et al.~\cite[Lemma~28]{HLMT}.
+We need versions of both arguments that permit overlapping domains
+and uncertain ball boundaries. There is a further issue with a
+block arc. Its internal vertices may be separated even when its
+endpoints stay together. We therefore count positions on the full
+raw expansion of a walk.
+
+\begin{lemma}[One fixed walk]\label{lem:trial}
+For a fixed reference walk of price at most \(3\Delta\) in the cell,
+with specified witnesses, a capped trial gives with probability at least
+\(1/2\) a replacement with the same endpoints, using at most
+\(A\smallo\) arcs, of unfloored price at most the old reference price
+plus \(O(\gamma\Delta)\). The hop bound has no dependence on \(h\). An
+accepted trial writes \(\soft(z)\) stars and total block memberships,
+with maximum block size \(\soft(1+z/A^2)\). Its searches use
+polylogarithmically many batches of the scans of
+Section~\ref{sec:scans}. We also bound the total size of the old block
+restrictions used by those searches.
+\end{lemma}
+
+\subsection{The algorithm}
+Set
+\[
+ b_r=z/\kappa^r,\qquad p_r=\min(1,K\kappa L/b_r),\qquad
+ r_*=\min\{r:p_r=1\},\qquad r_0=\min(r_*,\ceil{\log_\kappa A^2}).
+\]
+The constant \(K\) is large enough for all required tail bounds. Define
+the allowed piece lengths \(a_r\) and pivot scales \(L_r\) by
+\begin{equation}\label{eq:scales}
+ a_0=\frac{\gamma\Delta}{100\lambda},\qquad L_r=\lambda a_r,\qquad
+ a_{r+1}=
+ \begin{cases}
+ a_r/\ceil{C_6\sqrt\kappa},&r<r_0,\\
+ a_r/16,&r\ge r_0 .
+ \end{cases}
+\end{equation}
+Choose the absolute \(C_6\ge16\) large enough in the path recurrence
+below. Both ratios are \(o(\lambda)\).
+
+Start with the one domain \(S_0\). At each level \(r\), sample each
+\emph{original name} in \(S_0\) at rate \(p_r\) independently before
+using its choice in every current domain containing it. These choices
+are fresh at each level. Compute the pivot lists in both directions
+through \(3L_r\) in the current domains, using the original floor and
+the reference graph of each domain. Section~\ref{sec:mask} with searches
+through \(6L_r\) suffices. Every true hit through \(3L_r\) is present,
+extra reported hits have true price at most \(4L_r\), and errors on the
+relevant hits are at most \(a_r/10\) by the choice of \(J\). If \(3L_r\)
+is below the floor only the zero diagonals are needed. Otherwise the
+relative error bound of Lemma~\ref{lem:scan} gives the claimed additive
+error at this scale. Give each sampled name an independent radius
+\(\rho\) uniform on a grid of step at most \(a_r/100\) in
+\([L_r,2L_r]\).
+
+\para{Early levels, \(r<r_0\)}
+Use two bits per pivot, for the out- and in-ball. Allow bit 1 if the
+measured distance is at most \(\rho+4a_r\), and bit 0 if it is at least
+\(\rho-4a_r\). Missing values are infinity. For each complete vector of
+allowed bits with no pair 11 for one pivot, make one child domain of all
+vertices permitting this vector. Ignore empty domains. Lists are public
+and can be enumerated locally up to the caps below. A vertex that must
+take both bits as 1 for some pivot has no child.
+
+\para{Late levels, \(r\ge r_0\)}
+Remove every vertex in any measured ball of radius \(\rho\). For each
+pivot write a block consisting of the union of its two measured balls of
+radius \(\rho+4a_r\), freezing the raw snapshot on that vertex set.
+Recurse on the single remaining core per domain. At \(r_*\) every vertex
+is removed.
+
+\para{Stars reaching back to earlier domains}
+Fix an integer \(j_0\) later, independent of \(n\). At an early level
+\(r\ge j_0\), take its sampled names as pivots in every stored domain of
+level \(j=r-j_0\) containing them. Obtain both lists through \(3L_j\)
+there. Write stars with the witnessed upper prices from
+Lemma~\ref{lem:scan}. For \(r<j_0\), use the same procedure in \(S_0\)
+through \(8\Delta\), with a suitably larger cutoff. Each sampled name is
+used in all appropriate earlier domains even if some of its later copies
+disappeared. These searches do not change the domains of this trial. The
+same sample of names at a level is essential to bounding the number of
+earlier hits. No stars are needed at late levels.
+
+\subsection{Controlling ball sizes and multiplicity}
+We call a bit forced inside when it must be 1 and forced outside when it
+must be 0. True distances below \(\rho-6a_r\) force 1, and those above
+\(\rho+6a_r\) force 0. Ambiguity requires true distance within \(6a_r\)
+of \(\rho\), whichever admissible estimate was used.
+
+\begin{lemma}[Volume]\label{lem:volume}
+With high probability every in- and out-ball of reference radius
+\(4L_r\) in its own current domain has size at most \(b_r\).
+\end{lemma}
+\begin{proof}
+At level zero the bound is \(z\). Given an early parent, fix \(v\) and
+its ancestors \(U\) within \(4L_{r+1}\) in the parent. These contain all
+possible child ancestors at this radius. For different \(u,w\in U\) in
+one fixed order per pair, write \(d\) for the parent reference distance
+from \(u\) to \(w\).
+
+If \(u\) is a pivot and \(d>\rho_u+6a_r\), its out-bit is forced to 1
+for \(v\) and 0 for \(w\), so \(w\) cannot share a child with \(v\). If
+\(w\) is a pivot and \(d<\rho_w-6a_r\), its in-bit for \(u\) is forced
+to 1 and its out-bit for \(v\) is forced to 1. A common child label
+would have the forbidden 11. These statements use \(4L_{r+1}<L_r-6a_r\).
+
+Conditional on the respective name being chosen, the two radius
+probabilities sum to at least \(1-O(1/\lambda)\ge1/2\), including
+\(d=\infty\). Place the corresponding weights from the excluding pivot
+to the excluded vertex for each pair. Let \(s_w\) be the total incoming
+weight at a vertex \(w\). The events excluding \(w\) use distinct
+independent pivot names. Its probability of surviving with \(v\)
+anywhere is at most \(\exp(-p_rs_w)\). For the first \(i\) vertices
+sorted by increasing incoming weight, their internal weights sum to at
+least \(\binom i2/2\). Thus the \(i\)-th weight is at least \((i-1)/4\).
+With high probability no survivor has weight greater than \(C_7 L/p_r\).
+At a nonsaturated step, taking \(K\) large leaves at most \(b_{r+1}\)
+survivors. Use transposition for the other direction.
+
+At a late level a parent ball containing more than \(b_{r+1}\) vertices
+within \(4L_{r+1}\) is hit with high probability, removing its center.
+Apply these statements conditional on each previous history and
+union-bound over the polynomially many actual domains, with the caps
+below.
+\end{proof}
+
+At one vertex in a fixed direction the number of sampled hits is
+\(O(\kappa L)\) with high probability by a binomial tail bound. For the
+stars in the earlier domains the bound is \(O(\kappa^{j_0+1}L)\), since
+\(p_rb_j\le K\kappa^{j_0+1}L\). For the first \(j_0\) levels even the
+total number of sampled names has this bound. The fresh choices are
+independent of the earlier domains. This justifies the mask counts and
+bounds total list sizes per vertex occurrence. The largest late block
+has size \(O(K\kappa L+z/A^2)\) since \(b_r\le z/A^2\) after the
+required early levels, and \(b_{r_*}\le K\kappa L\) if saturation occurs
+earlier.
+
+\para{Overlapping domains}
+For a given vertex occurrence \(v\) at a level, at most \(2b_r\) names
+can give ambiguity in either direction. For each, the true-distance
+event bounding ambiguity has probability at most \(C_8p_r/\lambda\). The
+bounding events are independent across names. If \(N_v\) occur, the
+number \(C_v\) of child copies is at most \(4^{N_v}\). Conditional on
+the parent history and volume bound,
+\begin{equation}\label{eq:moment}
+            \ex C_v^2\le \exp(C_9p_r b_r/\lambda)
+                                \le\exp(C_9K\kappa L/\lambda).
+\end{equation}
+No independence between different copies of one name is required. Since
+\(r_*=O(\log n/\log\log n)\), the expected sum of any fixed nonnegative
+vertex weights in a level is at most a constant times its initial sum,
+counting copies. Formally set the mass to zero after a first volume
+failure and condition one level at a time. Late levels add no copies.
+
+Use this bound for each of the three weight functions
+\begin{equation}\label{eq:mass}
+              1,\qquad 1+\sum_{U\ni v}1,\qquad
+                           1+\sum_{U\ni v}|U|,
+\end{equation}
+over old blocks. Cap the sum over all levels at \(C_{10} L^3\) times its
+initial mass for each weight function. The probability of exceeding any
+cap before a volume failure is \(o(1)\) by Markov's inequality. The
+algorithm can check these caps on public vertex sets before using them
+and discard a trial on overflow. This bounds the number of actual
+domains by a polynomial even on a failed trial. The unweighted cap and
+the hit counts give \(\soft(z)\) stars and total new block members. The
+other two bounds charge inherited restrictions using
+\[
+ \sum_U |U\cap S|=\sum_{v\in S}\sum_{U\ni v}1,
+ \qquad
+ \sum_U |U\cap S|^2\le\sum_{v\in S}\sum_{U\ni v}|U|.
+\]
+The same caps cover earlier domains used again for stars, up to logarithmic factors.
+
+\subsection{Following a walk in overlapping domains}\label{sec:path}
+
+Choose the walk and all its raw witnesses before sampling. Follow
+contiguous pieces, disjoint in original arc interiors. Every current
+piece must have all its witnesses in its current domain. An original arc
+set aside as a boundary can be used later in the full graph even if its
+witness is lost in a child.
+
+At the start of each level split every incoming piece greedily into
+maximal runs of reference price at most \(a_r\), keeping any heavier
+single arc as a boundary. Splits are only \emph{between} original
+reference arcs. As adjacent greedy parts together cost more than
+\(a_r\), the increase in piece count and the number of new boundary arcs
+are \(O(\Delta/a_r)\) over the walk. At level zero this also bounds the
+total count. For a piece \(P'\), write \(Y(P')\) for the vertices in its
+current domain reaching some position on the expansion, or reached from
+one, within \(3L_r\). Extending to the end of the piece or from its
+start by the fragment property gives \(|Y(P')|\le2b_r\) on the volume
+event. This also holds just before splitting since at later levels the
+incoming length is at most \(a_{r-1}\ll L_r\), and at level zero \(z\)
+suffices. Splitting thus increases the sum of related counts by
+\(O(b_r\Delta/a_r)\).
+
+\para{Early levels}
+A sampled pivot is a \emph{bridge} for \(P'\) if it can both reach some
+position and be reached from some position within \(3L_r\). The
+positions need not be ordered. When a bridge exists, stop following this
+piece and mark an ancestor interval for replacement, specified below.
+
+Otherwise choose bits for the expanded path as follows. For an out-bit,
+use 0 until the first position where 1 is forced and then 1 thereafter.
+If no position forces 1, use only 0. At the first forced 1, true
+distance is at most \(\rho-4a_r\). It can grow by at most \(a_r\)
+anywhere later, even inside a witness. The measured price there is still
+at most \(\rho+4a_r\). Thus this assignment is permitted. Use the
+reverse rule for the in-bit, assigning 1 on a prefix. A forbidden 11
+would require a bridge.
+
+The complete vector changes at most twice per sampled member of
+\(Y(P')\). Keep as a boundary every original arc whose expansion
+contains a change. Every remaining run lies with all its witnesses in a
+child. Each vector is used in at most one run, since each bit is
+monotone in its own direction. The choice is only for the analysis, and
+can differ at different occurrences of a repeated vertex. The algorithm
+has made all permitted domains. Given the current domains and the piece
+before fresh sampling, the expected number of child pieces and boundary
+or replacement arcs is at most
+\begin{equation}\label{eq:kids}
+                       C_{11}(1+p_r|Y(P')|).
+\end{equation}
+
+\para{The sum of the next related counts}
+Consider the parent vertices \(u\) reaching a position within
+\(3L_{r+1}\), and let \(i(u)\) be the first such position on the
+expansion. These include every possible ancestor in the next related
+sets, by monotonicity under restriction. Order each pair by \(i(u)\le
+i(w)\), breaking ties by ID. Write \(d\) for the parent reference
+distance from \(u\) to \(w\).
+
+If \(u\) is sampled and \(d>\rho_u+6a_r\), every position at or after
+\(i(w)\) must take its out-bit 1 since \(3L_{r+1}+a_r<L_r-6a_r\). The
+vertex \(w\) must take 0. No position that could use \(w\) as such an
+ancestor can share a child with it. If \(w\) is sampled and
+\(d<\rho_w-6a_r\), \(u\) must take its in-bit 1. Either a bridge occurs
+and there are no children, or no position can reach \(w\) within
+\(3L_r\). In the latter case no position can take this in-bit as 1. This
+excludes \(u\).
+
+Use the same complementary weights as in Lemma~\ref{lem:volume}, now on
+this set with this ordering. A vertex \(w\) with incoming weight \(s_w\)
+avoids all exclusions with probability at most \(e^{-p_rs_w}\). It can
+contribute in several children, but at most \(C_w\) times, since a given
+child is used at most once by this piece. By Cauchy--Schwarz
+and~\eqref{eq:moment},
+\[
+       \ex[C_w\,1_{\text{avoids exclusions}}]\le O(1)e^{-p_rs_w/2}.
+\]
+Summing in order of increasing weight, \(s_{(i)}\ge(i-1)/4\) gives a
+geometric series of size \(O(1/p_r)\). Use the transpose for
+descendants. Thus the expected sum of the children's related counts
+before the next length split is \(O(1/p_r)\) per parent. This argument
+allows dependence between ambiguity and survival.
+
+\para{The recurrence}
+We track the two quantities used in the directed hopset analysis
+of~\cite[Lemmas~9--10]{CFR}. In our setting the second quantity
+counts occurrences in overlapping domains. The moment
+bound~\eqref{eq:moment} controls the resulting multiplicity.
+Write \(Z_r\) for the number of pieces, \(Y_r\) for the sum of their
+related counts after length splitting, and \(N_r=\Delta/a_r\). Stop
+counting on a failed volume history or discarded trial, bounding those
+failure probabilities separately. Formally the estimates can be any
+valid values up to this stopping time. By~\eqref{eq:kids}, the second
+count and the next split, for \(r<r_0\)
+\begin{equation}\label{eq:two}
+ \begin{aligned}
+ \ex Z_{r+1}&\le C_{12}(\ex Z_r+p_r\ex Y_r+N_{r+1}),\\
+ \ex Y_{r+1}&\le C_{12}(\ex Z_r/p_r+b_{r+1}N_{r+1}).
+ \end{aligned}
+\end{equation}
+Initially \(Z_0=O(N_0)\), \(Y_0=O(z N_0)\). Since
+\(p_r/p_{r-1}\le\kappa\), \(p_rb_r\le K\kappa L\) and \(N_{r+1}/N_r\ge
+C_6\sqrt\kappa\), substitution in~\eqref{eq:two} gives
+\begin{equation}\label{eq:z}
+                  \ex Z_r\le C_{13}K\kappa L N_r,\qquad 0\le r\le r_0.
+\end{equation}
+Indeed the preceding two normalized bounds have coefficients at most
+\(C_{12}/(C_6\sqrt\kappa)\) and \(C_{12}^2/C_6^2\). Choose \(C_6\) so
+their sum is at most \(1/2\), then fix \(C_{13}\) to absorb the initial
+step and terms bounded by a constant times \(K\kappa L\). The same
+calculation with the output count in~\eqref{eq:kids} bounds total
+expected early output arcs by \(O((r_*+1)K\kappa L N_{r_0})\).
+
+\subsection{Charging an earlier piece for a bridge}
+For a bridge at level \(r\ge j_0\), mark the whole ancestor piece
+\emph{after} length splitting at level \(j=r-j_0\). In that ancestor
+domain the pivot can connect the start to the end using the two
+previously described stars. From the start follow the piece up to a
+position reaching the pivot. From the pivot return to its other position
+and follow the rest of the ancestor. All the required connections exist
+by monotonicity of distances under restriction. Each distance is at most
+\(a_j+3L_r\le3L_j\). Their sum is at most
+\[
+                       \text{ancestor reference price}+6L_r+2a_r .
+\]
+The two portions outside the short piece use disjoint original arcs.
+Even if the bridge positions are in the same hidden arc, each traversal
+of a fragment of the short piece costs at most \(a_r\). This avoids
+assuming that a floored price is additive over fragments. The star
+prices multiply this bound by at most \(1+C_1\delta\). If \(r<j_0\),
+mark the initial walk and use the stars through \(8\Delta\) in \(S_0\),
+with the same extra \(6L_r+2a_r\). An empty connection needs no star.
+
+The marked intervals are nested or have disjoint arc interiors. Keep
+only inclusion-maximal intervals, choosing one replacement for a
+repeated interval. Discard all output arcs internal to the selected
+intervals and splice the stars at their endpoints. At most one selected
+replacement with \(r<j_0\) costs \(O(L_0)\) extra. For a given \(r\ge
+j_0\) there can be at most \(Z_{r-j_0}\) selected intervals for those
+bridges, regardless of how many occur inside one interval. On successful
+histories, by~\eqref{eq:z} the expected sum of the extra costs from
+these levels before relative inflation is at most
+\[
+ O\!\left(\sum_{r=j_0}^{r_0-1} L_r\ex Z_{r-j_0}\right)
+ \le O\!\left(\frac{(r_*+1)K\kappa L\lambda}
+                         {(C_6\sqrt\kappa)^{j_0}}\Delta\right).
+\]
+Choose a fixed integer \(j_0\) so the last bound is \(o(\gamma\Delta)\).
+This is possible because all factors other than \(\Delta\) and the
+denominator are at most polylogarithmic, including \(1/\gamma\).
+Markov's inequality gives extra price at most \(\gamma\Delta\) here
+except with probability \(o(1)\). The first few levels cost
+\(O(\gamma\Delta)\), and inflating the prices on disjoint selected
+intervals adds \(O(\delta\Delta)\) on this event.
+
+\subsection{Late levels}
+Find in the analysis the last position of the \emph{expanded} short
+piece in any measured in-ball of radius \(\rho\), and the first position
+in any measured out-ball, allowing either to be absent. At the former,
+all positions up to it lie in the corresponding enlarged in-ball by the
+fragment bound and the search accuracy. At the latter the whole suffix
+lies in the respective enlarged out-ball. These statements include all
+raw witness vertices. The raw arcs are present at birth in \(R_0\). Thus
+any such covered prefix ending at an original endpoint can be replaced
+by one new block arc at most as costly as its reference price. The same
+holds for a covered suffix.
+
+If the two covered ranges share an original endpoint, join the
+replacements there. If they overlap only inside an old arc, keep that
+arc and use the replacements up to its endpoints. If there is a gap,
+keep any original arc with a cutoff in its interior, or the arc leaving
+the last covered endpoint or entering the first covered endpoint, as
+necessary. There are at most two such boundary arcs. All remaining
+intervening arcs, with all their positions, lie in the uncovered core.
+This gives \(O(1)\) output arcs and at most one unsplit child per late
+piece. There is no extra price. At saturation the core is empty.
+
+Including the late length splits with ratio 16, the expected output hop
+count on good histories, counting zero on discarded ones, is at most
+\begin{equation}\label{eq:hopbound}
+       (r_*+1)\polylog(n)\,C_{14}^{r_*+1}\kappa^{r_0/2}
+                               \le A\smallo .
+\end{equation}
+Here \(N_0=100\lambda/\gamma\), \(\kappa^{r_0/2}\le A\sqrt\kappa\), and
+\(r_*=O(\log n/\log\log n)\). No factor depends on \(h\). Take Markov at
+a large constant multiple of this bound. Adding the copy caps, volume,
+hit, scan and detour failure probabilities gives the success probability
+for the fixed walk in Lemma~\ref{lem:trial}. The claim is for each walk
+fixed before the trial. Amplification will be done for a polynomial list
+of walks.
+
+\section{Assembling the virtual algorithm}\label{sec:assemble}
+
+\subsection{Reducing hop count}
+Start with the input graph and no blocks. Choose an integer \(h\ge100J\)
+sufficiently large compared to the hop bound in Lemma~\ref{lem:trial}
+multiplied by \(C_{15}L^2\). Equation~\eqref{eq:hopbound} permits
+\(h=A\smallo\). For each stage use dyadic scales \(\Delta\) from below
+the least positive input price through \(4B\). All additions from one
+stage take effect only in the next. A nontrivial star or block arc
+cannot have smaller price than the least positive input price.
+
+Fix an old walk of at most \(2h\) arcs and unfloored price \(0<w\le2B\).
+At scale \(\Delta\le w<2\Delta\), the lift to the reference graph adds
+at most \(2h\alpha=\gamma\Delta/50\). Its reference length is at most
+\(3\Delta\). A copy of Lemma~\ref{lem:local} cuts at most \(O(L^2)\)
+arcs with constant probability. Keep those original arcs as boundaries.
+Each remaining run survives in one cell. Conditional on this cover, use
+\(O(\log n)\) fresh trials in each cell to serve all the polynomially
+many runs specified before these trials with high probability. Different
+runs may use different accepted trials. Repeat the localization \(O(\log
+n)\) times and keep the union. The choice of \(h\) gives a replacement
+of at most \(h\) arcs, with price at most
+\[
+                           (1+C_{16}L^2\gamma)w .
+\]
+This holds simultaneously for any polynomial list of walks fixed before
+the stage, by a union bound.
+
+For every pair of input distance at most \(B\), begin with one simple
+shortest path. In each stage divide the current path into groups of
+\(2h\) arcs except possibly the last. The number of groups of \(h\) arcs
+drops to at most half rounded up. In \(O(\log n)\) stages this produces
+a witness of at most \(h\) arcs for every such pair. The constant in
+\(\gamma\) can be fixed so the product of all stretch factors is at most
+\(1+\eta/4\). This also verifies the \(2B\) hypothesis on every
+intermediate group. The paths used for analysis can be fixed from the
+preceding snapshot before the fresh coins. No processor needs to know
+them.
+
+Use the final scan at \(\Delta=B\) as in Section~\ref{sec:scans}. For
+\(d_a(v)\le B\), take a minimizing seed and its new \(h\)-hop witness.
+The lifted price including the release is at most \(d_a(v)+\eta
+B/4+h\alpha\). Multiplying the observed time by \(1+\delta\) gives a
+witnessed estimate at most
+\[
+           (1+\delta)\big((1+C_0\delta)
+                  (d_a(v)+\eta B/4+h\alpha)+\beta\big)
+                         \ \le\ d_a(v)+\eta B .
+\]
+There is ample slack in the \(2B\) horizon. Retain estimates at most
+\((1+\eta)B\) and return all zero releases exactly. The same claim for a
+path of zero hops follows from the release itself. When no positive arc
+can contribute, it suffices to use the initial prices.
+
+\subsection{Base, composition and explicit special case}
+For the base take \(A=1\) and \(h\) a sufficiently large polylogarithm.
+Do just the localization in each stage. Disclose the raw arcs internal
+to every cell, and install the exact internal distances there as public
+raw arcs. Each retained run can be replaced by one such arc of no
+greater price. There are \(O(L^2)\) cut arcs and runs for a successful
+copy. There are no hidden blocks, so all searches are ordinary arrival
+scans. By~\eqref{eq:cells} the words over the stages and final calls are
+at most
+\[
+                         (Wm+M_{\Lambda B}(G))\smallo .
+\]
+We used that final raw arrivals require at most one announcement per
+vertex per stream, by~\eqref{eq:chron}. This proves the base in
+Theorem~\ref{thm:compose}.
+
+For the general rule, the maximum late block size within \(C\) is
+\(\soft(1+|C|/A^2)\), with total membership \(\soft(|C|)\). Summed over
+stages, scales and repetitions,~\eqref{eq:cells} gives
+\begin{equation}\label{eq:totals}
+              \sum_U|U|\le\soft(m),\qquad
+              \sum_U|U|^2\le\soft(m+M_{\Lambda B}(G)/A^2).
+\end{equation}
+These bounds apply also to the total of the linear and squared sizes of
+all restricted occurrences in the scans, up to polylogarithmic factors.
+At the start of a localization copy a vertex occurs \(O(L^2)\) times.
+Within each trial use its two inherited mass bounds~\eqref{eq:mass}.
+Each domain is used in only polylogarithmically many scans, including
+masks, the searches for earlier stars and transpositions. The scans
+forming the cover itself are on the full graph. The number of distinct
+delays \(p\) in a scan is polylogarithmic. Count a block instance once
+over its whole history of prefix ticks.
+
+For every setup scan prepare a fresh instance of Lemma~\ref{lem:block}
+per nonempty restriction and delay. One of its \(R\) streams suffices in
+setup. Prepare the final full restrictions once for all the streams
+together. Lemma~\ref{lem:scan} and the reset argument
+verify~\eqref{eq:lag}. Summing~\eqref{eq:block} with~\eqref{eq:totals}
+yields
+\[
+               W\left(m+\frac{M_{\Lambda B}(G)}{A^2 X}\right)\smallo.
+\]
+All new stars, vertex sets, masks, public random choices and raw
+first-arrival notices fit the linear term. To share random choices it
+suffices to broadcast the needed names, coin strings, offsets and bit
+masks once per construction. Calculations from already public data
+require no messages. A joint batch of scan preparations uses
+\(H\smallo\) layers. Its \(h\polylog(n)=A\smallo\) successive prefixes
+use \((H/A)\smallo\) layers each. There are polylogarithmically many
+dependent batches. The final queries have the same depth bound
+\(H\smallo\) per joint tick. This establishes~\eqref{eq:rule}.
+
+\begin{corollary}[Explicit construction]\label{cor:explicit}
+For any \(A\ge1\), one query can be served directly in \(A\smallo\) layers and
+\(\soft(m+M_{\Lambda B}(G)/A^2)\) words.
+\end{corollary}
+\begin{proof}
+At birth of each block disclose all its raw arcs.
+Equation~\eqref{eq:totals} pays for them. All future restricted closures
+are public. The linear counts of memberships, masks and first-arrival
+notices are polylogarithmic multiples of \(m\). The subpolynomial factor
+in the number of ticks contributes to latency. An empty joint existence
+test is charged there, so it does not introduce the same factor on the
+word bound.
+\end{proof}
+
+\subsection{Failure probabilities and precision}\label{sec:precision}
+We specify the order of exposure. Each new setup uses fresh coins
+conditional on its input graph. Each localization fixes the snapshot and
+estimates before the races. Each pivot level samples fresh names and
+radii after the preceding domains are determined. Masks are fresh after
+fixing the candidate lists in the true metric. The path arguments above
+are valid for any answers in the permitted bands, even if later subcalls
+depend on earlier answers. The uniform event of Lemma~\ref{lem:sample}
+covers all later vertex sets of a given sample. Child instances created
+online use fresh randomness after fixing their input graphs. The first
+failed deadline or invalid child input cannot be attributed to future
+answers, by the forward reasoning in Lemma~\ref{lem:scan} and
+Section~\ref{sec:frozen}.
+
+One may stop at the first failed local guarantee and bound its
+probability conditionally on all previous successes. Equivalently,
+continue with admissible answers after a failed call for analyzing the
+higher-level events, and charge the probability that this is needed. The
+constant losses of a single trial are incorporated before amplification.
+All other events can be given arbitrarily small inverse-polynomial
+failure probability.
+
+The public caps on generated occurrences bound the number of attempted
+domains and all fixed-depth task counts by a polynomial. Candidate list
+overflows can be treated as failures. The true volume event need not be
+tested. A full physical execution may enforce the global budget with
+\(M_b(G)\le m^2\) at the outermost call and abort on overrun. The
+preceding calculation bounds the probability of that event without
+supplying any unknown local volumes. There is no independence assumption
+between successive queries using an already prepared sample.
+
+The physical application starts with integer prices in \([1,n]\). Use
+rational parameters, rounding accuracies down and upper bounds on ratios
+up as necessary. There are logarithmically many dyadic scales. Every new
+working radius is within a polynomial factor of its parent's range at
+any fixed composition depth. Labels of zero price do not create graph
+arcs of zero price. Star prices can be written as a tick count times
+\((1+\delta)\beta\), and original raw witnesses have polynomially
+bounded prices.
+
+For an explicit common grid implementation, round positive star prices
+upward to a sufficiently fine inverse-polynomial dyadic grid. This costs
+an arbitrarily small extra fraction of the relative slack of order
+\(\delta\), absorbed by increasing \(C_1\). Public base distances use
+exact common-grid prices. All comparisons, sums, bucket offsets and
+reductions use polylogarithmically many bits. The finite race
+approximation in Lemma~\ref{lem:local} is made before any masked
+recovery. Calls with radius smaller than the least graph price can use
+the releases alone. These conventions also cover the positive
+polynomial-grid inputs in Sections~\ref{sec:boost}--\ref{sec:many}.
+
+\section{Finite choices of parameters}\label{sec:grid}
+
+Use exponents \(H=n^{c/2},W=n^w,R=n^r,T=n^t\), with \(w\ge r\ge0\). The
+gain is \(t-w-c\). From the base and one use of~\eqref{eq:rule} with
+\(A=H,Q=X=W\), gain zero is available for all \(c\ge0\). Write
+\(s=w-r\). For \(0<u\le c,\ 0<v\le s\), suppose the left and right
+premises can attain gains \(B(c,s-v)\) and \(B(c-u,s)\). Then attainable
+gains satisfy
+\begin{equation}\label{eq:gain}
+ B(c,s)\ \ge\ \min\{u+B(c,s-v),\ v+B(c-u,s)\}.
+\end{equation}
+Indeed use \(A=n^{u/2}\), \(Q=n^{r+v}\). The choice of \(X\) is bounded
+by the left capacity and by \(Q\) times the right capacity. Take the
+smaller of these two, each at least \(Q\). The right child has word
+factor \(n^{w-r}\) and one stream. A larger bound than needed on a
+child's available resources is harmless.
+
+\begin{proposition}\label{prop:grid}
+For every fixed \(\sigma>0\) one can attain a capacity exponent at least
+\[
+                     w+c+2\sqrt{c(w-r)}-\sigma
+\]
+by a fixed finite tree of~\eqref{eq:rule}. The approximation is uniform
+for bounded parameters.
+\end{proposition}
+\begin{proof}
+First use integer indices \(p,q\) with \(c=p^2,s=q^2\) in a common
+exponent unit. Choose \(u=2p-1,v=2q-1\) when both are positive. With a
+zero index use gain zero. Each branch reduces one index by one.
+In~\eqref{eq:gain} the losses relative to \(2pq\) in the two choices are
+both one before accounting for the children's losses, since
+\[
+             (2p-1)+2p(q-1)=(2q-1)+2(p-1)q=2pq-1 .
+\]
+The gain is at least \(2pq-(p+q-1)\) for positive \(p,q\). For a small
+fixed common unit \(\theta>0\) round down \(p=\floor{\sqrt{c/\theta}}\),
+\(q=\floor{\sqrt{s/\theta}}\). Use \(c'=\theta p^2\), \(w'=r+\theta
+q^2\). This only reduces the required resources. The discarded exponents
+and the loss \(\theta(p+q)\) are \(O(\sqrt{\theta})\) uniformly on
+bounded ranges. Choose the unit small enough and the tree is finite.
+\end{proof}
+
+At \(c=w,\ r=0\), using \(p=q=N\) in an appropriate unit gives \(\log_H
+T\ge8-4/N+2/N^2\). For example, \(N=2\) gives \(6.5\). The limit
+as \(N\) grows is 8, which is also an upper bound for this recurrence.
+Indeed,
+\(B(c,s)\le2\sqrt{cs}\) is preserved by~\eqref{eq:gain} considered as a
+rule generating new gains. The two terms could both exceed
+\(2\sqrt{cs}\) only if \(u>v\sqrt{c/s}\) and \(v>u\sqrt{s/c}\), by
+concavity of the square root. This observation is about the derivation
+rule only.
+
+\section{Recovering exact integer prices}\label{sec:boost}
+
+We use the smoothing method of Rozho\v n et al.~%
+\cite[Theorem~5.1]{RHM} and the potential reduction of Klein and
+Subramanian~\cite{KS}. There are two changes to the interface.
+A path through a pilot may leave the vertex set on which a query
+is made. Also we need exact reuse of the original pilot distances
+after every reweighting. Adding a small constant to each arc can
+change the shortest paths. We instead subtract just a quarter of a
+smooth potential, preserving strictly positive prices. For the
+discretization issue when prices can reach zero, see
+Senge~\cite[Section~3.3]{Senge}.
+
+For a public vertex set \(C\) and seed prices \(a\) supported on
+\(C\), let \(d_{a,C}\) denote distances in the induced graph and
+\(d_a\) those in the entire working graph. We call the output on
+\(C\) a \emph{restricted query} if it satisfies
+\begin{equation}\label{eq:weak}
+         d_a(v)\le \widehat d(v),\qquad
+         d_{a,C}(v)\le B\ \Longrightarrow
+                      \widehat d(v)\le d_{a,C}(v)+\eta B .
+\end{equation}
+The usual service on the induced graph suffices. The difference in the
+lower bound permits using a path through an external sampled vertex
+later.
+
+Let \(M\ge1\) be a polynomially bounded integer upper bound on the
+finite original source distances. Use one query on the full graph at
+radius \(M\) with just the source \(s\) at zero to identify all
+reachable vertices. Restrict to that successor-closed set and keep all
+other labels infinite. Choose
+\[
+            I=\ceil{\log_{4/3}(4M)}+1,\qquad
+            K_2=\ceil{\log_2(4M)}+I .
+\]
+We will have \(I\) outer iterations, each with \(K_2\) smoothing steps.
+
+\subsection{Smoothing in the current graph}
+Write \(d\) for the current distances, assuming all arc prices at least
+\(2^{-I}\) and source distances at most \(M\). Let
+\[
+       \theta=1/(2K_2),\qquad \alpha_t=1+t\theta,\qquad E_t=M2^{-t}.
+\]
+Set \(U_0(s)=0\), \(U_0(v)=M\) elsewhere. Maintain
+\begin{equation}\label{eq:smooth}
+ U_t(s)=0,\quad d(s,v)\le U_t(v)\le M,\qquad
+ U_t(v)-U_t(u)\le \alpha_t d(u,v)+E_t\quad\text{for all }u,v .
+\end{equation}
+These are immediate initially. For a step write \(U=U_t\),
+\(\alpha=\alpha_t\), \(\alpha'=\alpha+\theta\), \(E=E_t\). The ideal
+closure
+\[
+                     V(v)=\min_u\big(U(u)+\alpha'd(u,v)\big)
+\]
+lies between \(d(s,v)\) and \(U(v)\), has \(V(s)=0\) and satisfies
+\(V(v)\le V(u)+\alpha'd(u,v)\). It suffices to approximate it in
+\([V,V+E/2]\), capped at \(U\).
+
+Whenever \(V(v)<U(v)\), a minimizer \(u\) has \(d(u,v)<E/\theta=:r\)
+by~\eqref{eq:smooth}. For any \(x\) on a shortest path from \(u\) to
+\(v\),
+\[
+   U(x)\le U(u)+\alpha d(u,x)+E,\qquad
+   U(x)\ge U(v)-\alpha d(x,v)-E>U(u)-E.
+\]
+Thus if \(jr\le U(u)<(j+1)r\), this entire path lies in
+\[
+                      C_j=\{x:(j-1)r\le U(x)\le(j+4)r\}.
+\]
+We used \(E\le r\) and \(\alpha\le3/2\). Only indices with nonempty seed
+buckets matter. Every vertex occurs in at most six groups.
+
+Apply~\eqref{eq:weak} in parallel on these groups, with all current arc
+prices multiplied by \(\alpha'\), radius \(3r\), and accuracy
+\(1/(24K_2)\). Use offsets \(U(x)-jr\) on the seeds with \(jr\le
+U(x)<(j+1)r\), and infinity elsewhere. Restore \(jr\) on outputs. Every
+proposal is at least \(V(v)\) by the unrestricted lower inequality. For
+a strict improvement the correct group has a path of submitted cost at
+most \(r+\alpha'r\le3r\), so its restored proposal is at most
+\(V(v)+3r/(24K_2)=V(v)+E/4\). Take the minimum with \(U\), round it up
+to a multiple of \(E/8\), and cap again at \(U\). This gives the
+required interval for \(U_{t+1}\). It implies~\eqref{eq:smooth} at the
+next step and keeps all labels on a common dyadic grid.
+
+At the end, \(E_{K_2}\le2^{-I}/4\) and \(\alpha_{K_2}=3/2\). The vector
+\(P=U_{K_2}\) is noncontractive from the source, zero at \(s\), and
+satisfies \(P(v)-P(u)\le2w(u,v)\) on every current arc.
+
+\subsection{Subtracting a fraction of the potential}
+Use the smoothed vector \(P_i\) for prices \(w_i\), starting from the
+original \(w_0\), and set
+\[
+              w_{i+1}(u,v)=w_i(u,v)+(P_i(u)-P_i(v))/4 .
+\]
+The current vector is public, so both endpoints can update locally. The
+prices stay at least half as large, hence at least \(2^{-I}\)
+throughout. They grow by at most \(M/4\) per iteration. Every path from
+\(s\) to a fixed \(v\) changes price by the very same amount. For the
+current source distances \(D_i(v)\) this gives
+\[
+         0\le D_{i+1}(v)=D_i(v)-P_i(v)/4\le(3/4)D_i(v).
+\]
+This proves the input bounds used above. Summing the potentials gives
+the original price within \(1/4\) from below. Rounding to the nearest
+integer returns \(D_0(v)\) exactly.
+
+All costs and potentials here have polynomial numerators and
+denominators. The \(O(\log^2 n)\) sequential batches, each with total
+vertex membership \(O(m)\) and squared sum \(O(m^2)\), preserve the
+depth and the worst-case word bound \(W(m+m^2/T)\smallo\) of a
+single-stream procedure. Each call can be fresh. No consecutive
+unconnected seed vectors are submitted to one chronological stream.
+
+\section{Exact distances from several sources}\label{sec:many}
+
+Fix one graph \(G\) on \(m\) names with positive polynomially bounded
+integer prices. There are \(k\) public vectors of nonnegative integer
+offsets, allowing infinity. Their finite entries are polynomially
+bounded. We want each of their exact seeded distance vectors publicly.
+Each vector can be encoded by adding its own extra source with no
+incoming arcs and public exit prices equal to the finite offsets plus
+one. Subtract one from finite results at the end. Each task uses only
+its own extra source.
+
+One could allocate word factor \(W/k\) to each source and use
+Section~\ref{sec:boost} directly. This would pay the quadratic term
+\(k\) times. The following procedure makes up this factor using a common
+sample. It works even though the potentials selected by smoothing can
+vary between sources and between steps.
+
+\subsection{Using exact sampled distances in one query}
+Suppose a uniform sample \(P\) of \(Q\) ordinary names has public
+\emph{exact} rows and columns of distances in \(G\). Consider one
+query~\eqref{eq:weak} from Section~\ref{sec:boost}. The full working
+graph consists of a successor-closed set with possible extra source, and
+has distances \(d'\) under the price change of Lemma~\ref{lem:sample}.
+Indeed the successive potentials add and the smoothing step scales all
+resulting prices by one positive factor. We can compute all distances to
+and from retained sampled vertices by the identity
+\[
+                  d'(x,y)=c_0(d_G(x,y)+\pi(x)-\pi(y)).
+\]
+Distances out of the extra source in the original graph are computed by
+a public minimum over its exits when the other endpoint is sampled.
+Ignore sampled names outside the retained set.
+
+For the public vertex set \(C\), offsets \(a\), radius \(B\) and
+accuracy \(\eta\), compute
+\[
+ \begin{split}
+       h(p)&=\min_{x\in C}(a(x)+d'(x,p)),\\
+       U(v)&=\min_{p}\{h(p)+d'(p,v)\},\\
+       L(v)&=\max\bigl(\{0\}\cup
+              \{\min(4B,h(p))-d'(v,p): d'(v,p)<\infty\}\bigr).
+ \end{split}
+\]
+The extrema over \(p\) are over retained pilots. Use infinity for an
+empty minimum. The triangle inequality gives \(L\le d_a\le U\) and
+\(L(v)\le L(u)+d'(u,v)\). For \(s=\eta B/100\) build
+\[
+         J_z=\{v\in C:z-3s\le L(v)\le z,\ U(v)>z+4s\},
+                      \qquad z\in s\mathbb Z\cap[0,2B].
+\]
+Each name occurs at most four times. If~\eqref{eq:no-pilot} held for
+\(x,y\in J_z\), then
+\(\min(4B,h(p))\le z+d'(x,p)\le z+2s<4B\), implying \(U(y)\le z+2s\).
+This contradicts membership. By Lemma~\ref{lem:sample},
+\begin{equation}\label{eq:manyvolume}
+                   M_s(G'[J_z])\le\soft(|J_z|m/Q)
+\end{equation}
+simultaneously for all these queries in the entire boosting computation.
+
+Use \(\D(H,W',1;T_1)\) at accuracy \(\eta'=\eta/(100K_1)\) with
+\(K_0=1+\ceil{B/s}\), \(K_1=10(K_0+2)\). After fixing its enlargement
+\(\Lambda'\ge1\) let \(r=s/(100\Lambda')\). Initialize with \(a\) and
+the finite offers \(U(v)\) at \(U(v)-L(v)\le10s\). Clip above
+\((1+\eta)B\). Do \(\ceil{K_1(1+B/r)}\) passes consisting of one
+ordinary relaxation on \(C\) and a simultaneous query in every \(J_z\)
+at radius \(2r\). Use a separate fresh invocation for each occupied
+interval \([jr,(j+1)r)\) of current prices in each vertex set,
+submitting just the offsets from \(jr\) in this interval and infinity
+elsewhere. Restore \(jr\), take minima with the old labels and clip.
+
+Every finite offer is sound in the full graph. For the upper bound
+in~\eqref{eq:weak}, follow a shortest path of seeded cost at most \(B\)
+in \(C\), restarting at the last vertex with \(U-L\le10s\) if any. Such
+a restart loses at most \(10s\). Take the first edge after a restart
+ordinarily. Partition the rest into maximal pieces of length at most
+\(r\) and single heavier edges. Two consecutive pieces cost more than
+\(r\), so there are at most \(2(1+B/r)\) pieces.
+
+On a light piece \(L\in[0,B]\) stays at most \(r\) above its running
+minimum. Split where this minimum rounded down to a multiple of \(s\)
+changes. The resulting at most \(K_0\) runs each have range less than
+\(2s\), so rounding the maximum of \(L\) on a run up to a multiple of
+\(s\) places the run in one \(J_z\). A bucket query can follow it at
+extra cost at most \(2\eta'r\), since its incoming offset is less than
+\(r\). Ordinary steps handle the edges between runs and the heavier
+edges. The pass count covers these steps, and
+\[
+                  10s+2\eta'r\ceil{K_1(1+B/r)}\le\eta B
+\]
+bounds the error on every prefix. Consequently clipping preserves a
+sufficient price throughout. This proves~\eqref{eq:weak}, including
+cases in which an offer through a sample leaves \(C\).
+
+The volume charge at \(2\Lambda'r\le s\) is controlled
+by~\eqref{eq:manyvolume}. The total word count and depth of the query
+are thus
+\begin{equation}\label{eq:manyquery}
+           W'|C|\left(1+\frac{m}{QT_1}\right)\smallo
+                      \qquad\text{and}\qquad H\smallo .
+\end{equation}
+For the explicit construction of Corollary~\ref{cor:explicit}, take
+\(H=A,W'=1,T_1=A^2\) and the word overhead in~\eqref{eq:manyquery} is
+polylogarithmic.
+
+\subsection{Halving the number of pilot rows}
+A task at size \(j\) asks for up to \(j\) arbitrary vectors in
+\emph{each} orientation of the same unmodified graph. The first task has
+\(j=k\). For \(j>1\) choose \(Q=\ceil{j/2}\). If \(Q\ge m\), disclose
+the entire graph in \(O(m^2)=O(jm)\) words and finish locally. Otherwise
+sample \(Q\) names uniformly and obtain their two exact tables with
+\emph{one} smaller task of size \(Q\), using the same sample in both
+orientations. This task has ordinary zero sources. It is completed
+before the current task begins its own smoothing. At \(j=1\) use
+Section~\ref{sec:boost} directly in both orientations. Thus the tasks
+form one sequence of length \(O(1+\log k)\), without branching. Fresh
+samples are drawn on the original graph. The evaluations between
+consecutive tasks involve only exact tables, so the requested accuracy
+of a call does not deteriorate down the sequence.
+
+Let \(H=n^{c/2}\), \(W=n^w\ge k=n^a\). In a task of size \(j\) use
+\(W'=W/j\) in~\eqref{eq:manyquery}. By Proposition~\ref{prop:grid} the
+available \(\log_n T_1\) is at least
+\[
+       w-\log_n j+c+2\sqrt{c(w-\log_n j)}-\sigma .
+\]
+All \(j\) present vectors are processed concurrently. Each smoothing
+batch has linear total membership per vector. Thus the words in the task
+are at most
+\(W(m+m^2/(QT_1))\smallo\), with \(QT_1\) of exponent at least
+\(w+c+2\sqrt{c(w-a)}-\sigma-o(1)\). At \(j=1\) the same accounting holds
+with \(Q=1\) and the unrestricted squared-size bound. There are only
+logarithmically many successive tasks. The extra source increases each
+graph size by at most one. This proves the following.
+\begin{proposition}[Offline exact distance tables]\label{prop:exact}
+For every fixed \(\sigma>0\) all \(k\) seeded vectors on a positive
+integer graph can be solved with high probability in \(H\smallo\) layers
+and
+\begin{equation}\label{eq:exactcost}
+          W(m+m^2/T)\smallo \ \text{ words},\qquad
+                 T=n^{w+c+2\sqrt{c(w-a)}-\sigma}.
+\end{equation}
+Alternatively, for any \(A\ge1\), the explicit construction gives
+\begin{equation}\label{eq:explicitcost}
+                  A\smallo\ \text{ layers},\qquad
+                  \soft(km+m^2/A^2)\ \text{ words}.
+\end{equation}
+\end{proposition}
+For~\eqref{eq:explicitcost} use \(W'=1\) in each task. Its \(j\) current
+sources cost \(\soft(jm+m^2/A^2)\) in total, since \(j/Q\le2\). The
+polylogarithmic word overhead survives the summation. In either
+construction, disclosing the \(O(km)\) input offsets themselves would
+fit the word budget.
+
+
+
+\section{A common scan at different time resolutions}\label{sec:rates}
+
+We next improve on the capacity of Proposition~\ref{prop:grid}. The
+input to the new preparation will be a batch of arbitrary seed vectors
+on one graph. The proof will use the following two features of the
+earlier construction. First, part I in Theorem~\ref{thm:compose} needs
+only a single offline batch of \(Q\) vectors in each orientation.
+Second, an online update can be made cheaper when few sources require a
+given vertex. We prove this second fact here. We will use only one
+increasing scan, without any reset within it.
+
+\subsection{The cost of scans on overlapping sets}
+
+Use positive resources \(H'\le H\), \(G_0\le Q\le W\), \(X\ge Q\), all
+at least one. Assume two previously constructed algorithms.
+\begin{enumerate}
+\item An offline batch of \(Q\) vectors, each
+satisfying~\eqref{eq:service}, at depth \(H\) and word bound
+\(W(m+m^2/X)\smallo\).
+\item A single-stream procedure \(\D(H',W/G_0,1;X/Q)\).
+\end{enumerate}
+As throughout, all depth bounds allow factors \(\smallo\), and the
+algorithms must be available at the inverse-polylogarithmic accuracies
+requested.
+
+For a graph on a public vertex set \(J\), use the same letter for the
+vertex set and its induced graph. There may be polynomially many streams
+\(i\) with public lists \(I_i\subseteq E_i\subseteq J\). Call these the
+inner and eligible lists. Suppose each vertex is in at most \(G_0\)
+eligible lists. At a short radius \(\Delta>0\) assume the following
+buffer condition.
+\begin{equation}\label{eq:buffer}
+ \text{Every walk in \(J\) of price at most \(2\Delta\) with endpoints in \(I_i\)
+ stays in \(E_i\).}
+\end{equation}
+It is sufficient for an arrival to have a witness in the full \(J\). We
+need fast traversal only on short pieces whose endpoints belong to
+\(I_i\).
+
+\begin{lemma}[Restricted arrivals]\label{lem:restricted}
+For any inverse-polylogarithmic tolerance \(0<\theta\le1/16\), there is
+a scan with preparation depth \(H\), update depth \(H'\) and total cost
+\begin{equation}\label{eq:restrictedcost}
+                   W(|J|+M_{\Lambda\Delta}(J)/X)\smallo
+\end{equation}
+over polynomially many ticks. Here \(\Lambda=\polylog(n)\). Its tick
+length \(\beta\) is at least \(\Delta/\polylog(n)\) and at most
+\(\theta\Delta\). Every scheduled arrival after a delay \(T\) has a
+witness in \(J\) from a member of the earlier prefix of price at most
+\((1+\theta)T\). Once \(x\in I_i\) is in the prefix, a walk of price
+\(l\le\Delta\) to \(y\in I_i\) can be followed in time at most
+\(l+\theta\Delta\) when this much time is allowed. Arrivals from other
+computations may be added to the prefix.
+\end{lemma}
+
+\begin{proof}
+Build a common snapshot on all of \(J\), using the construction with
+outer multiplier \(A=1\). At this multiplier the shortcut trial can be
+omitted. Install each cell in Lemma~\ref{lem:local} as one new frozen
+block at its birth. Every surviving run in that cell has a full raw
+expansion there, so a new block arc can replace it without extra cost.
+Keep the cut arcs. The argument of Section~\ref{sec:assemble} now works
+with \(h\) a sufficiently large polylogarithm. With high probability,
+for every distance up to \(\Delta\) we have an \(h\)-hop witness with
+price at most \(1+\eta_*\) times its distance, with \(\eta_*\) as small
+an inverse polylogarithm as needed. Equation~\eqref{eq:totals} holds
+with \(A=1\).
+
+The setup scans use the original Lemma~\ref{lem:block} on their full
+domains, with just one actual stream per scan. Its preparation is at
+depth \(H\), its updates at \(H'\). The polylogarithmically many updates
+in each setup scan fit the depth. The proof of that lemma only uses the
+two given algorithms.
+
+Only the final scan uses the eligible lists. Fix an old block with
+vertex set \(U\) of size \(z\) and raw graph \(F\). When \(z\le Q\)
+disclose its raw graph. Otherwise obtain the two pilot tables on the
+entire \(F\) for a uniform \(Q\)-subset \(P\) by the first algorithm.
+Use \emph{one common table} \(\widehat d\) at the largest radius and
+smallest additive error needed over the delay values \(p\) of
+Section~\ref{sec:scans}. Their ratio is polylogarithmic, so this is
+allowed. Use infinity for missing entries.
+
+For stream \(i\) form the conceptual graph \(F_i\) on \(U_i=U\cap E_i\).
+Retain the raw arcs of \(F[U_i]\), adding public arcs for \(x\ne y\) of
+price
+\begin{equation}\label{eq:publicarcs}
+                 \min_{p\in P}\{\widehat d(x,p)+\widehat d(p,y)\}
+\end{equation}
+whenever finite. These arcs may use pilots outside \(E_i\). They have
+actual expansions in \(F\) and can be computed locally by everyone. Use
+the same augmented graph at every delay of this block. For disclosed
+blocks simply use the disclosed restriction, with no need
+for~\eqref{eq:publicarcs}.
+
+Here are the changes needed in Lemma~\ref{lem:block}. Measure its
+promise and answer against actual distances in \(F_i\) from the prefix
+inside \(U_i\), but keep the same definitions of \(L_t,U_t\) using the
+pilot tables of \(F\).
+\begin{enumerate}
+\item The lower estimate is valid even for full \(F\), hence for
+\(F_i\). The upper estimate is witnessed inside \(F_i\)
+by~\eqref{eq:publicarcs}, or is at a seed. Both estimates are
+nonincreasing over time. Equation~\eqref{eq:price-mon} holds on a short
+subpath of \(F_i\), since it expands in \(F\).
+\item A strip still excludes short routes through the sample in full
+\(F\). For a strip \(K\) this implies \(M_s(F_i[K])\le\soft(|K|z/Q)\).
+Choose the hitting set for the two restricted balls in \(F_i[K]\) and
+expand its paths in \(F\) in the proof of Lemma~\ref{lem:sample}. In
+particular the public arcs may be included in the child graphs.
+\item The activation calendar and the proof of the error bound use just
+these facts and the lag in \(F_i\). Each stream builds total vertex
+membership \(\soft(|U_i|)\). Thus the second algorithm costs, over all
+streams and delay values,
+\[
+  (W/G_0)\sum_i |U_i|(1+z/X)\smallo
+                    \ \le\ W(z+z^2/X)\smallo .
+\]
+Ordinary offers are charged by the lag on these same lists.
+\end{enumerate}
+
+Run the raw scheduling rule on the raw graph restricted to \(E_i\)
+\emph{and} on the public arcs~\eqref{eq:publicarcs} of each of its
+blocks. Run the block scheduling rule on \(F_i\). Every raw expansion
+used when splitting a longer block path is now available to this scan.
+This proves the lag by the forward induction of Lemma~\ref{lem:scan}.
+Earlier arrivals via other sets preserve that argument. No deadline
+beyond the final tick has to be met.
+
+For the desired short walk take the common snapshot witness between its
+endpoints. Its full expansion has price at most
+\((1+\eta_*)\Delta\le2\Delta\). Condition~\eqref{eq:buffer} puts all
+expanded vertices in \(E_i\), so its old block paths survive and give
+connections of no greater cost. The floor adds at most \(h\alpha\), and
+the time overhead of traversing the resulting walk is bounded by
+Lemma~\ref{lem:scan}. Taking \(\eta_*\le\theta/10\) and the clock
+parameters sufficiently fine makes the total increase at most
+\(\theta\Delta\). The one-step soundness of that lemma applies to all
+eligible arrivals. Summing over blocks by~\eqref{eq:totals}
+proves~\eqref{eq:restrictedcost}. The raw first notices within the lists
+cost at most \(\soft(G_0|J|)\), already covered by the linear term.
+\end{proof}
+
+\subsection{A common ordered calendar}
+
+Consider the original graph with public releases in several streams and
+a horizon parameter \(B_*>0\). There are polylogarithmically many
+families of concurrent vertex sets indexed by \(j\), with clock factors
+\(F_j\ge1\). In each family use Lemma~\ref{lem:restricted} with online
+depth \(H/F_j\). Resource parameters other than \(H\) may differ between
+families.
+
+\begin{lemma}[Several resolutions]\label{lem:calendar}
+Suppose a particular route for a stream has total seeded cost at most
+\(B_*\). In the analysis, it may be split into runs in individual inner
+lists and individual raw edges. Suppose there are at most
+\(N_j=F_j\polylog(n)\) runs of each family and \((\max_j
+F_j)\polylog(n)\) joining edges. For \(0<\zeta\le 1/16\) with
+\(\zeta^{-1}=\polylog(n)\), take \(\theta=\zeta/1000\). Suppose the
+short radii \(\Delta_j\) meet
+\[
+              \sum_j(N_j+1)\Delta_j\le B_*,\qquad
+              B_*/\Delta_j=F_j\polylog(n).
+\]
+Then the scan returns a witnessed price at the end of the route at most
+its cost plus \(\zeta B_*\). All reported prices are sound in the full
+graph. The depth is \(H\smallo\). In addition to the costs of the
+restricted scans, the scan needs only one first notice per vertex and
+stream up to logarithms.
+\end{lemma}
+\begin{proof}
+Use the union of all tick calendars through \(2B_*\), with a separate
+fine clock for original edges and releases. The fine tick is no larger
+than any local tick. Take it sufficiently small that the total rounding
+of releases and individual raw arcs, including the heavy arcs below, is
+at most \(\zeta B_*/10\). This still takes only \((\max_j
+F_j)\polylog(n)\) fine ticks. The fine grid need not divide the other
+tick lengths.
+
+Settle a vertex at the earliest global arrival. A family reads the
+settled prefix through its current time, scheduling future offers on its
+own grid. Round releases upward. On the fine clock round both the start
+and duration of an original raw edge up. All clocks at the same time
+read the same prefix. Positive delays make this well defined. A
+scheduled notice is either public already or computable at the head from
+public earlier arrivals and its own rows.
+
+By induction a settlement at time \(T\) has a witness of price at most
+\((1+\theta)T\), using the local delay guarantee and nonnegative waits.
+For following the specified route, split each run into maximal pieces of
+price at most \(\Delta_j\) and individual heavier edges. The total of
+the short-piece radii, one per piece, is at most \(2\sum_j
+N_j\Delta_j+2B_*\le4B_*\). The number of additional individual edges is
+at most \(O(B_*/\min_j\Delta_j+\sum_j N_j)\). Wait at most one local
+tick to begin a piece, then pay at most \(\theta\Delta_j\) additional
+time by the preceding lemma. The planned time stays within the horizon.
+Multiplying the observed time by \(1+\theta\) now gives the stated
+error. All possible routes using the stated runs enjoy the same
+guarantee on successful calls.
+
+All preparations run concurrently. In increasing calendar order, a
+family has \(F_j\polylog(n)\) updates at depth \((H/F_j)\smallo\) each.
+Serializing these updates across the polylogarithmically many families
+takes \(H\smallo\) layers in total. Global raw arrivals are announced
+only at first settlement. All internal words were counted by the
+individual family bounds.
+\end{proof}
+
+
+\section{Shared searches at several sampling densities}\label{sec:second}
+
+Take \(R\) public vectors \(a_i\) on an \(m\)-vertex graph with one
+common positive price function and write \(d_i\) for their seeded
+distances. The goal is the guarantee~\eqref{eq:service} for one batch at
+radius \(B\). We first state a resource rule, then prove that it
+suffices.
+
+Use exponents \(H=n^{c/2},W=n^w,R=n^r\) with \(0\le r\le w\). We use the
+following notation for \emph{available} capacity exponents. The
+inequalities below are constructive rules on finite trees.
+\begin{itemize}
+\item \(S(c,w)\) is the capacity exponent of a single-stream procedure
+\(\D(H,W,1;T)\). It also supplies an exact one-vector solver on a
+positive integer graph by Section~\ref{sec:boost}, with \(M_{\Lambda
+B}\) replaced by \(m^2\).
+\item \(P(c,w,r)\) is for a single offline batch of \(R\) vectors, with
+guarantee~\eqref{eq:service}, depth \(H\smallo\) and cost
+\(W(m+m^2/T)\smallo\).
+\item \(D_d(c,w,r)\) here is the capacity exponent for a family in
+Lemma~\ref{lem:restricted}, with \(G_0=n^r\), depth \(H\) at setup and
+\(n^{(c-d)/2}\) at an update. This \(d\) denotes a depth discount within
+the rule, independent of the physical diameter exponent.
+\end{itemize}
+In each case \(T\) is \(n\) to the indicated exponent. Directly from
+Theorem~\ref{thm:compose} with a single stream and the first observation
+of Section~\ref{sec:rates}, and from Lemma~\ref{lem:restricted}, we have
+\begin{align}
+     S(c,w)&\ \ge\ u+\min\{P(c,w,r),\ r+S(c-u,w)\},                 \label{eq:srule}\\
+     D_d(c,w,r)&\ \ge\ \min\{P(c,w,v),\ v+S(c-d,w-r)\}.            \label{eq:drule}
+\end{align}
+Here \(0\le u,d\le c\), \(r\le v\le w\). In~\eqref{eq:srule} use
+\(A=n^{u/2}\) and \(Q=n^r\). In~\eqref{eq:drule} use \(Q=n^v\). Require
+that the minimum in either rule be at least the exponent of its sample.
+
+For a batch with \(r>0\) take \(Q=n^q\) first pilots. Measure rates and
+extra sample densities as \emph{multiples of \(r\)}. Use finitely many
+levels \(j=0,\ldots,J\) with
+\[
+       H_0=0,\qquad 0<z_0<\cdots<z_J=1 .
+\]
+Here \(H_j\) denotes a gain in the volume exponent, distinct from layer
+depth \(H\). For \(j<J\) also use parameters \(Y_j\) and \(b_j\) with
+\(0<b_j<z_j\) and
+\[
+ q+Y_jr\ge0,\qquad H_{j+1}=Y_j+b_j>H_j,\qquad
+       (1-z_j+Y_j)r\le w .
+\]
+We allow negative \(Y_j\). Assume \(2r\le c\), \(0\le q\le w\)
+and \(1-z_j+Y_j\ge0\).
+
+\begin{proposition}[Hierarchical batch rule]\label{prop:batch}
+The following minimum is an attainable lower bound on \(P(c,w,r)\).
+\begin{equation}
+\begin{array}{ll}
+ P(c,w,q),\\
+ q+H_jr+D_0(c,w,r) & (j<J),\\
+ q+H_jr+\displaystyle\inf_{0\le v\le z_j} D_{2vr}(c,w,(1-v)r)
+       & (0\le j\le J),\\
+ q+S(c,w-(1-z_j+Y_j)r)&(j<J).
+\end{array}                                                        \label{eq:hier1}
+\end{equation}
+\end{proposition}
+Each line is required. The first pays for distances from and to
+the pilots. The second pays for local tests at full depth, the
+third for scans at several speeds and the last for searches on
+vertices near probes in both directions. The proof occupies the
+rest of this section.
+
+The purpose of the two tests at a level is to decide which paths
+need a slower search. A sparse sample lets us restart a path at
+the last vertex it reaches. A denser, independent sample reduces
+the volume of the groups that remain. On a suffix missed by the
+first test, the second can affect only a few groups. The subtle
+point is that the path may enter one such group many times. We
+first bound these returns, then count the groups affected by the
+second test.
+
+\subsection{Price bands from the first sample}\label{sec:hier2}
+
+When \(m\le Q\), disclose the graph. Otherwise take a uniform sample
+\(P\) of \(Q\) vertices. Obtain public two-way approximate profiles from
+the first term in~\eqref{eq:hier1}, on both orientations at dyadic radii
+up to the largest finite simple-path cost. Take \(s=\eta B/100\) and
+relative profile error \(e\le10^{-10}s/B\). Taking the best estimate
+across radii at individual accuracy \(e/2\) gives \(d\le\widehat
+d\le(1+e)d\), with the exact zero diagonal and infinities. Here \(d\)
+denotes the full metric.
+
+For each source \(i\) initialize prices at pilots \(p\in P\) to
+\[
+             \min\bigl(4B,\min_z\{a_i(z)+\widehat d(z,p)\}\bigr).
+\]
+Close these prices in the public graph on \(P\) with arc prices
+\(\min_z(\widehat d(p,z)+\widehat d(z,p'))\) from \(p\) to \(p'\).
+Denote the resulting pilot prices by \(h_i(p)\). Set
+\[
+ \begin{split}
+ \ell_i(v)&=\max(0,\max_p\{h_i(p)-\widehat d(v,p)\}),\\
+ u_i(v)&=\min(4B,\min_p\{h_i(p)+\widehat d(p,v)\}).
+ \end{split}
+\]
+An infinite subtrahend is ignored. The closure ensures \(\ell_i\le u_i\)
+even for inconsistent approximate profiles, by using the public arc
+through \(v\). Any offer \(u_i<4B\) is witnessed, since a path using an
+artificial cap costs at least \(4B\). For \(d_i(v)\le B\) we have
+\(\ell_i(v)\le d_i(v)+5eB\). Indeed for a maximizing positive term use
+the seed minimizing at \(v\) followed by the leg to the pilot of true
+length less than \(4B\). More generally, for \(d(z,v)\le B\),
+\begin{equation}\label{eq:rise}
+     \ell_i(v)\le\ell_i(z)+d(z,v)+5eB,\qquad
+     u_i(v)\le u_i(z)+d(z,v)+5eB.
+\end{equation}
+For the first inequality use the maximizing leg at \(v\), for the second
+the minimizing leg at \(z\). Whenever needed that leg has length at most
+\(4B\), so extending on the other side uses a leg of length at most
+\(5B\). Apply the one-sided profile inequalities. This holds for an
+entire subpath.
+
+For each band \(b\in s\mathbb Z\cap[0,2B]\), suppressing its index, form
+\begin{equation}\label{eq:active}
+ \begin{split}
+ A_i&=\{v:\ell_i(v)\le b,\ u_i(v)\ge b+s\},\\
+ I_i&=\{v:\ell_i(v)\le b-s/2,\ u_i(v)\ge b+2s\}.
+ \end{split}
+\end{equation}
+We call the first set active, the second inner for this band. For
+\(z,v\in A_i\) there is no sampled intermediate \(p\) with
+\(d(z,p)+d(p,v)\le s/2\). Otherwise \(u_i(v)-\ell_i(z)\le\widehat
+d(z,p)+\widehat d(p,v)<s\). By Lemma~\ref{lem:sample}, simultaneously
+for all \(J\subseteq A_i\),
+\begin{equation}\label{eq:activevolume}
+                      M_{s/4}(G[J])\le\soft(|J|m/Q).
+\end{equation}
+By the first assertion of Lemma~\ref{lem:sample} the union of all
+walks of price at most \(s/2\) with endpoints in \(J\) also
+contains at most \(\soft(|J|m/Q)\) vertices. We will use this
+bound in Section~\ref{sec:hier7} with \(J\) chosen after seeing
+both samples.
+
+Use \(\rho=s/10,\ \sigma=\rho/1000\). Reduce the relative error \(e\)
+further by inverse polylogarithms when required by the finite hierarchy.
+Use the following guard thresholds for two orientations. Distances in
+the indicated orientation are written \(d^\pm\).
+\[
+\begin{array}{c|cccc}
+ &l_i&u_i^*&t_0&d_0\\\hline
+ +&\ell_i&u_i&b-s/2&b+3s/2\\
+ -&-u_i&-\ell_i&-b-2s&-b+s/4
+\end{array}
+\]
+Both labels rise by at most subpath price plus \(5eB\) in that
+orientation. Write \(w_i^\pm=\max(0,l_i-t_0)\). Both vanish on \(I_i\).
+
+For a band use one common set of actual probe seeds \(C_i\subseteq
+A_i\), specified in Section~\ref{sec:hier5}. We need upper estimates for
+the full-graph distances
+\[
+             \phi_i^\pm(v)=\min_{z\in C_i}\{w_i^\pm(z)+d^\pm(z,v)\}.
+\]
+For inner targets and true price at most \(\rho\), require additive
+error at most \(\rho/20\). On any such minimizing probe path, \(l_i\le
+t_0+\rho+5eB\) by the starting penalty and \(u_i^*\ge d_0\) from the
+ending inner point. For \(a_0=0,\ldots,1002\) put \(T=t_0+a_0\sigma\).
+We need coverings for portions on which
+\begin{equation}
+    \max(0,(a_0-2)\sigma)\le w_i^\pm\le a_0\sigma,\qquad u_i^*\ge d_0.
+                                                                    \label{eq:hier2}
+\end{equation}
+Greedily split the path at penalty ranges of width \(\sigma\) and choose
+the overlapping interval by rounding the maximum up. There are only
+constantly many such portions, since on the ordered endpoints of \(L\)
+disjoint witnessing pairs the total upward variation of the penalty is
+at most \(\rho+5eB(2L+1)\), and downward variation exceeds this by at
+most \(\rho+5eB\). Take \(5eB\ll\sigma\). Individual joining edges may
+be taken ordinarily. For paths in \(I_i\) we can simply use \(a_0=0\) in
+either orientation.
+
+Build the following hierarchy separately for each band, orientation and
+\(a_0\). Coordinates, groups and local tests are public. Choices of
+paths and of pieces used to prove coverage need not be known to the
+protocol.
+
+
+\subsection{Coordinates and grouping within a level}\label{sec:hier3}
+
+Each level is a collection of parent graphs on vertex subsets with their
+induced arcs. At level zero the only parent is the full graph. Each
+parent of a later level is one group of the preceding level. Total
+membership per vertex, with all tags, will be polylogarithmic. In any
+parent \(X\) use source scores
+\[
+       M_i(v)=\min(L_i(v),U_i(v)),\qquad 0\le L_i,U_i\le1.
+\]
+In this section \(M_i(v)\) is a score, while \(M_\Delta(G)\) is the
+graph volume. The lower component \(L_i\) is global at the given level.
+For any oriented subpath in a parent of cost \(d\le B\), \(L_i\) falls
+and \(U_i\) rises by at most \(\Gamma d+\epsilon\), where \(\Gamma B\)
+is polylogarithmic and \(\epsilon\) is an arbitrarily small inverse
+polylogarithm. The fall bound for \(L_i\) holds in the full graph. The
+functions may change with the level. With \([x]_0^1=\min(1,\max(0,x))\),
+start with
+\[
+ L_i=[1+(T-l_i)/\sigma]_0^1,\qquad U_i=[1+(u_i^*-d_0)/\sigma]_0^1 .
+\]
+Every vertex of~\eqref{eq:hier2} has score one for index \(i\). Any
+positive score implies the original \(A_i\) and penalty at most
+\((a_0+1)\sigma\). Later positive scores will also imply that the
+preceding score on the same vertex is above \(7/8\).
+
+\subsubsection{Anchors and incidence}
+
+For any point with a score one, choose a threshold \(t\) between \(1/3\)
+and \(2/3\) and a dyadic width \(g\in[1,R]\) with
+\begin{equation}
+        |\{i:M_i\ge t+\delta\}|\ge g,\qquad
+        |\{i:M_i\ge t-\delta\}|\le 4g,                              \label{eq:hier3}
+\end{equation}
+where \(\delta=1/(100\lceil\log_2(4R)\rceil)\). Such a threshold exists.
+Use more than \(\log_2 R\) disjoint successive intervals of length
+\(2\delta\) inside the stated range. The count cannot decrease by a
+factor greater than two on each. Round the smaller count down to a power
+of two. Call any vertex satisfying~\eqref{eq:hier3} an anchor of width
+\(g\). A vertex can be an anchor for several widths.
+
+For each \(g\) draw one independent sample \(T_g\) of source indices at
+probability \(\min(1,C\log n/g)\), shared across all parents of this
+level. These choices follow the computation of all their coordinates.
+Use the sup distance of the pairs of coordinates \((L_i,M_i)\) for the
+sampled indices, computed separately inside each parent. With high
+probability \(|T_g|=\widetilde O(R/g)\), and if two members of the same
+parent are at sup distance at most \(\delta/2\), then fewer than \(g/4\)
+indices have either coordinate differing by more than \(\delta/2\). This
+is a union bound over all pairs and widths. Use all indices for small
+\(g\). The statement includes \(g=1\).
+
+Keep groups of diameter at most \(\delta/2\) in this pseudometric, each
+containing a width-\(g\) anchor. The groups at each width come from the
+padded covers in Section~\ref{sec:hier4}. Two facts follow by comparing
+each member with the same anchor.
+\begin{itemize}
+\item Every pair of members \(x,y\) shares an index \(i\) for which
+\(M_i(x),M_i(y)>0\). Indeed at most \(g/2\) indices in the first count
+of~\eqref{eq:hier3} can be lost in the two comparisons.
+\item Each member has \(M_i\ge3/4\) for at most \(5g\) indices by the
+second count of~\eqref{eq:hier3}. In particular at most \(5g\) streams
+need that vertex in a padded list. On a child,~\eqref{eq:hier3}
+therefore forces \(g_{\rm child}\le5g_{\rm parent}\), since every
+positive child score has preceding score above \(7/8\).
+\end{itemize}
+
+With the inner lists defined by score one and the eligible lists by
+\(M_i\ge3/4\) in the group, any sufficiently short walk between two
+inner vertices stays eligible. Use the fall bound for \(L_i\) from the
+first endpoint and the rise bound for \(U_i\) from the last. The
+permitted short radius is at least \(B/\operatorname{polylog}(n)\). The
+buffer holds for both orientations by reading the full path in the
+chosen orientation. The pairwise intersection property at level zero and
+the first-pilot exclusion give every group \(J'\) the bound
+\begin{equation}
+                  M_{s/4}(G[J'])\le\widetilde O(|J'|m/Q).            \label{eq:hier4}
+\end{equation}
+Here the common index may depend on the pair. The uniform first-sample
+lemma only needs exclusion for each pair separately. At later levels
+this argument will use additional sampled points in the parent.
+
+\subsection{Controlling visits to groups}\label{sec:hier4}
+
+Fix a small \(\beta>0\) with \(\beta<r\min_{j<J}(z_j-b_j)\) when there
+are nonfinal levels. We show that a fixed simple path can be covered at
+each level by pieces enjoying both
+\begin{equation}
+ \begin{array}{ll}
+ \text{total pieces at width }g &\le\widetilde O(R/g),\\
+ \text{visits to an individual group} &\le
+              n^{(j+1)\beta'}\operatorname{polylog}(n)
+              \le n^\beta\operatorname{polylog}(n),
+ \end{array}                                                       \label{eq:hier5}
+\end{equation}
+where \(\beta'=\beta/(J+1)\). Only path intervals passed from preceding
+levels require covering. These intervals have disjoint interiors in path
+order, lie in their prescribed parent graphs and have score one for the
+required index throughout. At level zero this is the path
+problem~\eqref{eq:hier2}. Individual connecting edges can be retained
+throughout.
+
+\subsubsection{Padded covers and the effect of returning}
+
+Use \(N\) metric scales, where \(N\) is a fixed integer large
+enough that \(n^{N\beta'}>m\). Let \(\delta_{N-1}=\delta/2\)
+and \(\delta_{k+1}=8K\delta_k\) for \(K=C'\log n\) with \(C'\)
+large. At each scale we need groups of diameter at most
+\(\delta_k\) and multiplicity \(O(\log n)\) such that every ball of
+radius \(\delta_k/K\) is contained in a group.
+
+Identify points at pseudodistance zero. Use the random partitions
+of C\u{a}linescu, Karloff and Rabani~\cite{CKR}. By the padding
+bound in~\cite[Lemma~2.1]{MS}, a partition of diameter at most
+\(\delta_k\) contains any given such ball in one part with
+probability at least \(m^{-16/K}=\Omega(1)\). Thus \(O(\log n)\)
+partitions suffice simultaneously for every center. All coordinates
+are public. If desired, processors can find the first such family by
+exhaustive search in the public order, using no communication.
+Lift the parts to the original vertices. Retain only groups
+containing an anchor at the chosen width.
+
+Break the relevant path intervals into short portions of price at most
+\(d_*\) and individual heavier edges, where \(\Gamma
+d_*+\epsilon\le\delta_0/(100K)\), using common worst-case parameters
+over the finitely many hierarchy levels. We can first split the entire
+path by this rule, and use its intersections with the intervals being
+covered. The number of extra cuts on the whole path is polylogarithmic.
+
+If two endpoints in a short portion have sup distance at most
+\(t\ge\delta_0\) in a metric of this parent, then the intervening path
+has diameter at most \(3t\) in that metric. In fact each \(L_i\) stays
+between its endpoint values up to \(\Gamma d_*+\epsilon\). A score
+cannot be much below the smaller endpoint score, by using \(L_i\) from
+the start and \(U_i\) from the end. For the upper bound compare to the
+starting score. If it is \(U_i\), that component cannot rise much. If it
+is \(L_i\), use the bound on the range of \(L_i\). Thus the whole path
+fits a ball of radius \(3t\) about its start. This is the reason for
+including \(L_i\) in the metric in addition to \(M_i\).
+
+\subsubsection{How many initial pieces are necessary}
+
+In a short portion begin a piece at an anchor using any width
+satisfying~\eqref{eq:hier3}. Continue greedily until the diameter in
+that width's metric would exceed \(\delta_0/K\). This piece fits a
+retained group. Each nonfinal split together with its joining edge
+supplies an ordered pair witnessing change larger than \(\delta_0/K\) in
+a sampled coordinate. Assign it to that coordinate. All such pairs have
+disjoint interiors on the path. Every parent in which a width \(g\)
+occurs has width \(g'\ge g/5\), apart from the single original graph.
+Thus the number of relevant parent occurrences is \(\widetilde O(R/g)\)
+by induction and the dyadic width sum.
+
+For a single function on a path interval taking values in \([0,1]\) with
+one-sided bound \(\Gamma d+\epsilon\), the sum of absolute changes on
+any \(L\) disjoint ordered pairs is at most \(1+2\Gamma
+B+2(2L+1)\epsilon\). Use the one-sided bound on the ordered list of
+their endpoints and telescope in the other direction. Changes in \(L_i\)
+can consequently account for only polylogarithmically many splits per
+sampled index over the entire path, by the global bound. A change of
+\(M_i\) of the stated magnitude requires a change of \(L_i\) or \(U_i\)
+at least as large. For \(U_i\) we need to count parent occurrences on
+which a score can be positive, because the companion may reset at a
+parent change.
+
+At level zero there is no issue since there is just one graph. At higher
+levels, if a sampled index has a positive score anywhere in a short
+parent portion, its preceding score there exceeded \(7/8\). At the start
+of the portion the preceding upper component was therefore above
+\(3/4\). Either the preceding lower component was at least \(3/4\) at
+that start, or it increased by more than \(1/8\) later on the portion.
+For each sampled index, only polylogarithmically many such increases
+occur over the whole path by the preceding level's global
+lower-component bound.
+
+In the first case the index belongs to a preceding eligible list at the
+start. At most \(\widetilde O(1+g'/g)\) sampled indices belong to such
+lists at any vertex of a width-\(g'\) parent. This holds simultaneously
+with high probability by the binomial upper tail, since the lists
+predate \(T_g\). Summing this count over \(\widetilde O(R/g')\) visits
+at each \(g'\ge g/5\) gives \(\widetilde O(R/g)\) pairs of an index and
+a portion in the first case as well. The preceding bound for a single
+function within each such portion now controls all changes of \(U_i\)
+that were charged. The error terms are absorbed since
+\(\epsilon\ll\delta_0/K\). This proves the first count
+in~\eqref{eq:hier5} before merging. At most that many last pieces can
+occur from endings of parent portions.
+
+\subsubsection{Merging return visits}
+
+Work in each short parent portion, and in increasing order of the metric
+diameter levels \(k\), processing all widths at a given \(k\). Whenever
+a group at level \(k\) occurs more than \(n^{\beta'}\) times, replace
+everything from the first through the last current occurrence by a
+single piece. The intervening path has diameter at most \(3\delta_k\) at
+this width. The next metric level has padding radius \(8\delta_k\), so a
+group there contains the whole piece. It still contains an anchor of
+this width, since the replaced occurrence did. Thus it was retained, and
+the crossing edges inside the replacement are absorbed.
+
+Each promotion consumes more than \(n^{\beta'}\) pieces at its width
+while creating just one at the same width. Every level already processed
+can only lose pieces. The initial count is at most \(m\), so by the
+choice of \(N\) no promotion out of the top level is needed. This proves
+at most \(n^{\beta'}\) visits per group within a short parent portion.
+Multiplying by the parent occurrence bound proves the second part
+of~\eqref{eq:hier5}. All choices here can use deterministic tie breaking
+depending only on the path and the information available at this stage.
+
+
+\subsection{The sampling step inside a group}\label{sec:hier5}
+
+A width-\(g\) group \(J'\) at level \(j\) has \(g=n^{(1-v)r}\) and
+\(R/g=n^{vr}\). Its induced graph has volume at a common radius \(s_j\),
+with \(B/s_j=\operatorname{polylog}(n)\), of at most
+\begin{equation}
+           \widetilde O(|J'|m/(Qn^{H_jr})).                          \label{eq:hier6}
+\end{equation}
+This holds initially by~\eqref{eq:hier4}. For \(v\le z_j\) use a shared
+scan at clock factor \(n^{vr}\), with inner lists of score one and
+eligible lists of score at least \(3/4\). All pieces in the group can
+use this scan by~\eqref{eq:hier5}. There is no need to form children.
+This includes all groups at the last level.
+
+For \(v>z_j\) perform the following two local tests. In each test select
+members of \(J'\) independently. One selection is shared among all
+indices in this group. Selections in different tagged groups can be
+independent. For each index the zero seeds of a test are the selected
+members with score at least \(3/4\) for that index. Draw the two samples
+independently, with respective probabilities
+\begin{equation}
+  \min(1,C\log n\, Q n^{Y_jr}/m),\qquad
+  \min(1,C\log n\, Q n^{(Y_j+b_j)r}/m).                              \label{eq:hier7}
+\end{equation}
+Call them the actual and auxiliary samples. Add the zero seeds of the
+actual test to the global probe sets \(C_i\), in both orientations
+regardless of which hierarchy produced them. Only the auxiliary test
+affects child construction.
+
+Use the entire graph \(G[J']\) for both sets of local distances. The
+full-depth \(D_0(c,w,r)\) scan serves all \(R\) indices there. This is
+affordable by~\eqref{eq:hier6} and the second line of~\eqref{eq:hier1}.
+In more detail, use full inner and eligible lists, and the calendar with
+one family of factor one to follow routes in \(J'\). The local radii may
+be decreased by polylogarithms so that the volume is measured within
+\(s_j\). Choose a common \(r_j>0\) with
+\(r_j\le\sigma,\ B/r_j=\operatorname{polylog}(n)\), and
+inverse-polylogarithmic tolerance \(\eta_j'\le1/16\). Obtain sound
+distances with additive error at most \(\eta_j'r_j\) whenever true
+distance is at most \(r_j\), suppressing reports above
+\((1+\eta_j')r_j\). This handles the simple case of no seeds by
+returning infinity.
+
+Every finite actual report is a valid local start for the global probe
+after adding \((a_0+1)\sigma\), since its starting vertex had positive
+score. Call this a true mark. For an auxiliary test, let \(\Psi_i\)
+denote the estimated price, infinity if suppressed. Call a point with
+\(\Psi_i<r_j/2\) an auxiliary mark. Its witness starts at a selected
+eligible point in the backward ball of radius \(r_j\) within \(J'\). For
+each path piece in this group, if it has an auxiliary mark for its
+required index, assign that piece to the slower shared scan at clock
+factor \(n^{z_jr}\). Otherwise pass it on to the next level as one
+parent occurrence. Both possibilities are run by the algorithm. The
+assertion that few of the slow pieces are needed appears in
+Section~\ref{sec:hier6}.
+
+\subsubsection{Scores and volume of the children}
+
+Use the clip functions \(P(t)=[16(t-7/8)]_0^1,\ U(t)=[4t/r_j-1]_0^1\),
+interpreting \(U(\infty)=1\). On the new parent \(J'\) put
+\[
+              L_i^{\rm next}=P(L_i),\qquad
+              U_i^{\rm next}=\min(P(U_i),U(\Psi_i)).
+\]
+A positive new score requires previous score above \(7/8\). A piece of
+previous score one with no auxiliary mark has new score one everywhere.
+The lower component is still global. The companion still has the
+required one-sided rise on any subpath inside the new parent. Indeed
+\(\min(r_j/2,\Psi_i)\) lies above the true distance capped at \(r_j/2\)
+and within \(\eta'_jr_j\) of it everywhere, even on a missing report.
+The capped distance has the triangle bound in \(G[J']\). The clip \(U\)
+multiplies the additive error by at most \(4/r_j\). Minima preserve
+one-sided bounds. The next rise and fall parameters can therefore be
+\(\max(16\Gamma,4/r_j)\) and \(16\epsilon+4\eta_j'\).
+
+Take any pair in a child group. They share an index of positive new
+score by~\eqref{eq:hier3} and the diameter bound. Thus each has
+preceding score above \(7/8\) and at the ending vertex \(y\) we have
+\(\Psi_i(y)>r_j/4\). Any path between them in \(G[J']\) of price at most
+\(2s_{j+1}\), with \(2s_{j+1}\le r_j/16\) and \(2\Gamma
+s_{j+1}+\epsilon<1/8\), stays in the preceding eligible list by the
+one-sided bounds. If any auxiliary selected vertex lay on such a path,
+it was a zero seed and the local estimate at \(y\) would be at most
+\(2s_{j+1}+\eta_j'r_j\le r_j/8\). This contradiction excludes every
+auxiliary sampled intermediate in the parent between the child
+endpoints.
+
+The graph \(G[J']\) was fixed before that sample. Apply the uniform
+two-endpoint lemma inside it, now using the Bernoulli probability
+in~\eqref{eq:hier7}. For a fixed proposed set of \(d\) vertices the miss
+probability is bounded by \(\exp(-C\log n\,Q n^{H_{j+1}r}d/m)\), unless
+sampling is certain. In the latter case no nonempty child can have the
+exclusion property. This proves~\eqref{eq:hier6} for the child,
+including any adaptive choice of the child vertex set.
+
+There is no cycle of precision choices here. The number of hierarchy
+levels, the visit loss and the metric diameters are fixed first. Choose
+the finite sequence of errors \(\epsilon,\eta'_j\) small enough that all
+score errors are much less than \(\delta_0/K\) throughout. Set the first
+profile error \(e\) accordingly. With \(s_0=s/4\), choose each local
+scan accuracy and its enlargement, then \(r_j\), then \(s_{j+1}\) using
+the displayed inequalities. Finally choose the short portion cutoff
+\(d_*\) with the worst-case \(\Gamma\). Each scale is \(B\) divided by
+at most a polylogarithm at fixed depth. The calendar radii for the path
+scans can now be chosen with the required buffers and enlargements. None
+of these scales depends on the paths or on the outcome of a sample.
+
+\subsection{Why the slower clock is sufficient}\label{sec:hier6}
+
+Fix canonical simple shortest paths in both orientations for all ordered
+pairs, and one minimizing seeded path to each target in each original
+query. These choices are made before the auxiliary and actual
+selections. Include every contiguous subpath, band, index, relevant
+orientation, and penalty interval, as needed. There are polynomially
+many choices. An optimal probe start is adaptive, but for each possible
+start a predetermined shortest path suffices. Along each such path use
+deterministic covers at each level as in Section~\ref{sec:hier4}. The
+group at a given level, its scores and the covering assigned within its
+parent are all fixed before the tests of that level. Whether a piece was
+passed to this level depends only on earlier auxiliary tests. In
+particular no actual test is used to choose the hierarchy or its covers.
+One may carry all paths through these constructions in the analysis even
+when the eventual proof will restart partway through one.
+
+At a fixed level \(j<J\), take any contiguous restriction of such a
+decomposition. This may omit entire pieces covered at earlier levels.
+Cut at the endpoints if necessary. Consider the participating
+occurrences with \(v>z_j\). In each such group take the union, over the
+required vertices \(y\) on these pieces, of
+\[
+    \{p\in J': M_i(p)\ge3/4,\quad d_{G[J']}(p,y)\le r_j\}
+\]
+in the current orientation, using score \(M_i\) for the required index.
+Keep the group tag on all vertices, and let \(\mathcal U\) be the union
+of these tagged sets. It is fixed before \emph{both} tests of this
+level. With no actual mark on the restriction at these occurrences, the
+first sample in~\eqref{eq:hier7} missed \(\mathcal U\). With high
+probability, simultaneously for all these restrictions,
+\[
+                    |\mathcal U|\le\widetilde O(m/(Q n^{Y_jr})).
+\]
+If the actual test probability saturates there can be no such
+occurrence, since the required vertices themselves are eligible. The
+number of tagged names from the auxiliary sample falling in \(\mathcal
+U\) is at most \(\widetilde O(n^{b_jr})\) by a binomial upper tail,
+simultaneously for those same sets. This inference uses independence
+from the two local tests at this level. It does not condition on later
+covers. Each auxiliary mark under consideration needs a hit in this
+union. By~\eqref{eq:hier5} a tagged vertex can account for at most
+\(n^\beta\operatorname{polylog}(n)\) piece occurrences. Thus a
+restriction with no actual marks needs at most
+\(n^{z_jr}\operatorname{polylog}(n)\) slow pieces at this level. If an
+occurrence straddles an endpoint and its auxiliary mark was outside the
+restriction, charge that occurrence separately. There are at most two
+such occurrences per level.
+
+This proof is conditional on successful earlier levels, and holds for
+all restrictions simultaneously. It therefore permits a restart chosen
+from any level. The threshold counts in the ordinary groups, and the
+slow counts just proved, suffice for the several-resolutions calendar.
+The ordinary groups use the third line of~\eqref{eq:hier1} with the
+actual \(v\). In a slower group take the same line with \(v=z_j\), since
+its eligible multiplicity is at most \(5g\le5n^{(1-z_j)r}\). All such
+clocks and all the terminal group scans are available at once. There are
+only polylogarithmically many distinct factors. Each level has total
+vertex membership \(\widetilde O(m)\) by bounded multiplicity in the
+finite hierarchy. Every joining edge count is at most the sum of the
+piece counts up to polylogarithmic factors. If needed add the common
+individual-edge clock of factor \(n^r\), which fits \(2r\le c\). It
+requires only raw first notices.
+
+
+\subsection{Two global probe computations and the main price calculation}\label{sec:hier7}
+
+The actual-test seeds of Section~\ref{sec:hier5} are the only members of
+\(C_i\), combined across all penalty intervals and both orientations for
+the band. The sum of actual selected incidences from any one level
+satisfies
+\[
+             \sum_i |C_{i,j}|
+                    \le \widetilde O(Q n^{(1-z_j+Y_j)r}).
+\]
+Indeed, total group size is \(\widetilde O(m)\), the first sampling
+probability is as in~\eqref{eq:hier7}, \(q+Y_jr\ge0\), and each selected
+point has at most \(5 n^{(1-z_j)r}\) eligible indices in its group. A
+binomial upper tail suffices for the tagged names. Each selected seed is
+active for its index, regardless of the orientation in which it was
+selected.
+
+Use just two global probe calendars for this band, one per orientation,
+with \(B_*=2\rho\), tolerance \(1/200\), the actual penalties at
+\(C_i\), and every valid offer from the actual local tests in that
+orientation. A probe to a required target of true price at most \(\rho\)
+uses its selected start and an already fixed minimizing path. Use the
+decomposition of~\eqref{eq:hier2} and all levels of its cover. Restart
+at the last true mark in any of the groups chosen along that path, then
+take the next edge ordinarily if needed. If the mark is at \(y\) on a
+path from \(z\), the new local offer is at most
+\[
+ (a_0+1)\sigma+(1+\eta'_j)r_j
+       \le w_i^\pm(y)+5\sigma
+       \le w_i^\pm(z)+d^\pm(z,y)+5\sigma+5eB .
+\]
+Here the subpath of the minimizing path realizes the stated distance. If
+there is no mark retain the original start. The suffix has no actual
+mark in the chosen occurrences, including those at preceding levels.
+Every level's bound in Section~\ref{sec:hier6} applies to this suffix.
+The calendar adds at most \(2\rho/200\), so the estimates
+\(\widehat\phi_i^\pm\) have the required error at most \(\rho/20\) and
+are sound everywhere. The proof used the last mark only once, even if
+several covers were built along the path.
+
+Form
+\[
+ K_i=\{v\in I_i:\max(\widehat\phi_i^+,\widehat\phi_i^-)\le\rho\},
+ \qquad N_i^\pm=\{v\in I_i:\widehat\phi_i^\pm>\rho/2\}.
+\]
+Each \(K_i\) lies on short routes between members of \(C_i\), of price
+at most \(2\rho\le s/2\). By the uniform first-sample event of
+Section~\ref{sec:hier2},
+\[
+       \sum_i|K_i|\le\widetilde O\!\left(m\sum_{j<J}n^{(1-z_j+Y_j)r}\right).
+\]
+All full-depth central calls on the \(K_i\) can therefore use the last
+line of~\eqref{eq:hier1}, taking the smallest word factor among those
+lines, with the volume saving \(Q\) on each active set. If \(J=0\),
+there are no probe seeds or central calls.
+
+\subsection{Computing the primary prices}
+
+Initialize at the public releases \(a_i\) and all offers \(u_i<4B\). Fix
+any shortest seeded path of price at most \(B\). Restart at the last
+vertex \(v\) with \(u_i(v)\le d_i(v)+5s\), or use its original seed if
+there is no such vertex. After a restart take the next edge ordinarily.
+On the remainder, at true prefix cost in \([js,(j+1)s)\) use
+\(b=(j+2)s\). Every point is in \(I_i\) for this band
+by~\eqref{eq:active} and \(\ell_i\le d_i+5eB,\ u_i>d_i+5s\). There are
+\(O(1+B/s)\) bands on this path, one visit per band.
+
+Start a central portion when both true probe prices capped at \(\rho\)
+are at most \(3\rho/4\), otherwise choose an outer sign with capped
+price above \(3\rho/4\). Keep the choice through all permitted vertices,
+then choose anew. Along a forward path the forward capped price can
+increase by at most a subpath's length, and the reverse capped price can
+decrease by at most this length. The two capped true functions together
+have total variation at most \(4B+2\rho\) by their one-sided distance
+inequalities. Each completed switch costs at least \(\rho/5\) of that
+variation by the \(\rho/20\) estimate. This gives a polylogarithmic
+number of portions.
+
+For a portion in \(N_i^\pm\), use its sign's hierarchy at \(a_0=0\). A
+true mark in any assigned occurrence would give a true probe price at
+most \(\sigma+(1+\eta'_j)r_j\) at that vertex, contradicting its
+membership after adding \(\rho/20\). Thus the entire portion is covered
+by the rate bounds. For sign \(-\), use the reverse path to assign
+pieces but run their scans in the forward direction in reverse piece
+order. The buffer condition holds in either direction and the volume is
+unchanged under transposition. A calendar follows one whole outer
+portion. All the rates are available to the algorithm.
+
+For sufficiently large absolute \(C_{18}\), a bound
+\(M_0=C_{18}(1+B/s)(1+B/\rho)\) covers all primary portions and their
+joining edges, independently of the child enlargements.
+
+Choose accuracy \(\eta_C=\eta/(1000(M_0+1))\) for the central calls,
+then their volume enlargement \(\Lambda_C'\). Put
+\(r_C=s/(100\Lambda_C')\). Split central runs into maximal parts of
+price at most \(r_C\) and single heavier edges. A fresh call on
+\(G[K_i]\) at radius \(2r_C\) can follow a light part. As in
+Section~\ref{sec:many}, use price buckets with width \(r_C\) for the
+currently priced vertices and restore their bases. The added price is at
+most \(2\eta_C r_C\) per part. There are at most \(2(M_0+B/r_C)\)
+central parts, so the total increase is below \(\eta B/50\).
+
+To follow an outer run use Lemma~\ref{lem:calendar} with \(B_*=2B\),
+accuracy \(\eta/(1000(M_0+1))\) and the current prices as releases. Use
+all prescribed groups and rates in the respective hierarchy. The short
+radii can satisfy the same volume restrictions as for the probe
+calendars. One calendar follows the whole run. At most \(M_0\) such runs
+add less than \(\eta B/50\). There are only polylogarithmically many
+calendars, each at depth \(H\smallo\) including its preparation.
+
+Repeat one ordinary raw relaxation and the parallel central and outer
+updates for all bands \(10\ceil{1+M_0+B/r_C}\) times. Retain previous
+minima and clip above \((1+\eta)B\). Each prefix of the specified route
+has incurred extra price at most \(5s+2\eta B/50<\eta B\), so the
+clipping and horizon choices are valid by induction. All finite reports
+have actual witnesses. These operations suffice to follow the stipulated
+sequence of parts in order. The word bounds follow from the pilot batch,
+the shared tests, the scan and central bounds in~\eqref{eq:hier1}. All
+additional raw first notices and sample choices fit the linear term.
+This proves Proposition~\ref{prop:batch}.
+
+\section{Refining a group with many active sources}\label{sec:refine}
+
+We give an alternative to the auxiliary sample hierarchy in
+Section~\ref{sec:second}. The first-pilot price bands are the same. For
+slowly updated groups we will use the following simple observation.
+
+\subsection{A batch given the first profiles}\label{sec:refine1}
+Write \(\bar P(c,w,r;q)\) for the same offline task as \(P(c,w,r)\),
+\emph{given} the initial two-way approximate profiles of \(n^q\)
+uniformly sampled vertices. Use all the scales and errors required by
+the particular fixed offline algorithm. If there are fewer than \(n^q\)
+vertices, the supplied graph is public. The needed success event for the
+first sample is uniform over all seed vectors. Thus a single preparation
+works for adaptively chosen batches if their remaining constructions use
+fresh randomness.
+
+The first sample in the hierarchy resource rule has just two effects on
+the terms following the preparation. It saves \(q\) in every volume
+term, and the probabilities of actual and auxiliary tests are
+proportional to its density. Increasing \(q\) while keeping the
+hierarchy fixed improves the exponent of \emph{every} nonpreparatory
+term by the increase in \(q\). The gains from later levels, rates, and
+eligible multiplicities stay the same. Indeed, \eqref{eq:hier6} gives
+this factor, and division by the first sample size in the central
+cardinality bound cancels the change in the number of actual samples.
+
+Saturation can only remove children, and the displayed upper bounds on
+the number of marks still apply. For the single-sample rule the same
+fact follows from the active set bound. We use this observation only at
+the \emph{first} sample of a construction. There is no new preparation
+query on that graph at that node. The sample size, including disclosure
+for small graphs, is charged at setup.
+
+\subsection{A scan for a fixed collection of sources}\label{sec:refine2}
+
+Fix a vertex set \(J\) and a fixed public set of at most \(n^\rho\)
+source indices. At each of \(\widetilde O(n^x)\) local ticks these
+sources have public settled prefixes on \(J\). The local scale is
+\(\Delta=B_* n^{-x}/\operatorname{polylog}(n)\). Take
+\(2x<c,\ \rho+x<w\) and nonnegative \(q'\le w\). For this scan use all
+vertices of \(J\) for each of its sources. Any offer with a witness in
+\(J\) is sound. With volume \(M_{\Lambda\Delta}(J)\), we can attain
+capacity exponent
+\begin{equation}
+ S(c-\gamma,w),\qquad P(c,w,q'),\qquad
+ \bar P(c-2x,w-x,\rho;q') .                                      \label{eq:refine1}
+\end{equation}
+Here \(\gamma>0\) is an arbitrarily small fixed decrease in the exponent
+of the setup resource, and all the terms must be available. The decrease
+keeps the single-service induction well founded. Setup has depth
+\(n^{c/2+o(1)}\), updates \(n^{c/2-x+o(1)}\). In this use \(q'\le w-x\)
+can also be assumed.
+
+To prove~\eqref{eq:refine1}, construct the exponential race cover in
+Section~\ref{sec:local} on the \emph{true graph} \(J\), with no implicit
+arcs or floors. The counting, release and mask queries there are single
+seeded calls supplied by the first term at a sufficiently small
+inverse-polylogarithmic error. For example, on scale \(\Delta\) at
+\(b=C\Delta\log^3 n\) use error below \(\Delta/2000\) at radius \(2b\),
+adjusting constants. Their volume fits \(M_{\Lambda\Delta}(J)\) after
+increasing \(\Lambda\) by a polylogarithmic factor.
+
+Repeat the cover logarithmically often so that for every ordered pair at
+distance at most \(\Delta\) a fixed shortest path splits into
+polylogarithmically many pieces internal to cells and individual
+ordinary edges. The total cell size is \(\widetilde O(|J|)\), and the
+sum of squared sizes is at most \(\widetilde O(M_{\Lambda\Delta}(J))\).
+These two facts are simultaneous. All small-graph disclosures and first
+profile pairs in these cells use the second term. Fix the graphs, covers
+and all first profiles before the updates.
+
+At each tick start at the current settled prefix of each of the
+indicated sources, with zero offers. In a polylogarithmic number of
+passes use one ordinary relaxation in \(J\) and one parallel batch of
+the last term in each cell. Supply the current public tentative prices
+on the cell as releases, clipping above \(2\Delta\). Use radius
+\(2\Delta\) with error less than \(\theta\Delta\) divided by ten times
+the number of passes. Every answer is witnessed. On the chosen shortest
+path from a minimizing starting vertex, a full pass traverses at least
+the next cell piece or individual edge. All required prefixes remain
+below \(2\Delta\), so the first-to-last estimate has additive error
+below \(\theta\Delta/10\).
+
+Ordinary relaxations take \(O(n^\rho |J|)\) words per pass, allowed
+since \(\rho\le w-x\). With \(n^x\) updates the last term has the
+advertised word bound over the lifetime. No bound on how often a vertex
+participates in a query is needed. The cell decomposition was
+simultaneous for all pairs, so the prefix may depend on preceding
+outputs.
+
+Schedule the finite offers above zero by rounding delays up to a grid of
+tick length at most \(\theta\Delta/10\) and at least
+\(\Delta/\operatorname{polylog}(n)\). A zero price is at an already
+settled vertex. This satisfies the short-piece guarantees of the
+several-resolutions calendar with parameter \(\theta\), with no extra
+overestimate in the witness bound. The rate \(n^x\) will be used for at
+most \(\widetilde O(n^x)\) path pieces. A family of groups, each with
+its own set of allowed indices, uses~\eqref{eq:refine1} in parallel.
+Their volume terms and linear terms sum over their vertex sets. The
+method prepares only the \emph{first} sample at full depth. Every
+post-sample operation runs at the smaller update depth with the smaller
+word exponent.
+
+\subsection{Refine the source lists}\label{sec:refine3}
+
+Here only the original level of the hierarchy is used, with no actual or
+auxiliary samples. In particular there are no central calls or probe
+computations. Use the positive orientation and \(a_0=0\) in
+Section~\ref{sec:hier2}. In one band the scores \(L_i,U_i,M_i\) are
+fixed on the entire graph and every required path has \(M_i=1\)
+throughout for its required index. A positive score gives membership in
+the active set. The multiplicity and volume bounds below are for each of
+polylogarithmically many bands.
+
+Construct the first width groups of
+Sections~\ref{sec:hier3}--\ref{sec:hier4} with sampled coordinate
+metrics and padded covers. Only the initial cover at a polylogarithmic
+diameter is needed. For width \(g=n^{(1-v)r}\), \(0\le v\le1\), the sum
+of the numbers of path pieces allocated to groups at this width is
+\(\widetilde O(n^{vr})\). Every group \(J\) has
+\[
+                M_{s/4}(J)\le\widetilde O(|J|m/n^q)
+\]
+by the common source index for each pair of vertices. This is inherited
+by every subset, with its own size in place of \(|J|\), by applying
+Lemma~\ref{lem:sample} to the subset. At each vertex at most
+\(5n^{(1-v)r}\) indices have score at least \(3/4\).
+
+Fix \(0<v_c<1\) and a small constant \(\xi>0\). Put
+\(N=1+\lceil1/\xi\rceil\) and \(e_j=3/4+j/(8N)\) at refinement depth
+\(j\). At a group of rate \(v\), keep a subset \(A\) of source indices,
+initially the full set. We maintain that each member has \(M_i\ge e_j\)
+for at most \(5n^{(1-v)r}\) indices in \(A\). The required pieces in
+this group have their required indices in \(A\). For \(v\ge v_c\), use
+\(D_{2vr}(c,w,(1-v)r)\) on this group, with inner lists of score one,
+eligible lists of score at least \(e_j\), both restricted to indices in
+\(A\). This ends the branch. Under the usual convention logarithmic and
+constant factors in the list bounds are harmless. If \(v<v_c\), do the
+following.
+
+\begin{enumerate}
+\item Set \(v'=\min(v+\xi,v_c)\). Sample indices from the entire
+original index set with probability \(\min(1,C\log n/n^{(1-v')r})\),
+once for this \(v'\) across all parents. Form groups of diameter at most
+\(1/(64N)\) in the sup distance of the sampled coordinates
+\((L_i,M_i)\), with padding radius \(1/(64NK)\) and polylogarithmic
+multiplicity. Use the construction of Section~\ref{sec:hier4} restricted
+to each parent group. No anchor is required on these refinements. With
+high probability, for any pair in such a group, at most \(n^{(1-v')r}\)
+indices differ in score by more than \(1/(64N)\). This follows by a
+union bound on all original pairs regardless of the parent, using the
+fixed coordinates.
+\item In each new group choose a representative \(y\) in the group and
+take \(A_y=\{i\in A:M_i(y)\ge e_j\}\). Its size is at most
+\(5n^{(1-v)r}\). Serve \emph{all} its indices by the unrestricted
+method~\eqref{eq:refine1} on the new group, at \(x=v'r\) and
+\(\rho=(1-v)r\). The calendar need only follow pieces whose required
+index lies in \(A_y\).
+\item At depth \(j+1\) continue in the new group with \(A\setminus A_y\)
+and rate \(v'\). Any remaining index with score at least \(e_{j+1}\) at
+a vertex differs from its value at \(y\) by more than \(1/(64N)\), so
+the new multiplicity bound holds. Use \(e_j\) also for the final
+eligible lists at depth \(j\). Every \(e_j\le7/8\), so a polylogarithmic
+reduction in the short radius gives the buffer. Restricting the list of
+\emph{indices} on the whole group never affects this buffer.
+\end{enumerate}
+
+At each refinement break the incoming pieces greedily at the padding
+diameter in the corresponding metric and keep individual joining edges.
+Every new internal cut witnesses an absolute change of a sampled
+coordinate by at least the padding radius. Along the entire path each
+coordinate has only polylogarithmically many such disjoint changes by
+the global one-sided inequalities for \(L_i,U_i\) and the minimum
+formula for \(M_i\). No coordinate is reset when the parent changes,
+even when the retained indices change, since step 1 uses the original
+coordinates.
+
+The number of sampled indices is \(\widetilde O(n^{v'r})\). Consequently
+the number of new pieces including the old piece endings is \(\widetilde
+O(n^{v'r})\) at this rate. For a given original width the sequence of
+rates is deterministic, with a constant number of refinements. There are
+only logarithmically many initial widths. At any fixed depth the total
+vertex membership is still \(\widetilde O(m)\) by bounded multiplicity.
+This proves the required calendar and volume bounds, including the total
+ordinary edge count.
+
+Use the last adequate pilot offer, the ordinary restart edge and the
+remaining inner portions as in the primary calculation of
+Section~\ref{sec:second}. Within a band every piece from the refinement
+is covered by the unrestricted or final eligible scan. Use one calendar
+over the remaining bands, with an ordinary clock of factor \(n^r\) if
+needed. The last restart loses at most \(5s\) and the remaining calendar
+error can be made at most \(\eta B/2\). All post-pilot terms thus retain
+the gain \(q\) of Section~\ref{sec:refine1}.
+
+\section{Choosing the sampling densities by finite induction}\label{sec:amplify}
+
+\begin{theorem}[Single-stream capacity]\label{thm:capacity}
+For every \(\sigma_*>0\) one can achieve \(S(c,w)\ge
+V_*(c,w)-\sigma_*\), with \(V_*\) as in~\eqref{eq:curve}. On a bounded
+range of resources this uses trees of uniformly bounded depth.
+\end{theorem}
+
+In Section~\ref{sec:grid} a rectangular grid gave a finite
+composition tree. Here we have several kinds of recursive calls,
+and the first batch of pilot distances can use exactly the same
+budgets as its parent. We use two ways to ensure termination.
+A call for pilot distances decreases the batch size. A call
+inside a scan can tolerate a larger loss per unit of batch
+exponent. After finitely many such increases, separate searches
+suffice. We check strict inequalities first and then turn them
+into a finite induction.
+\subsection{Balancing the calls}\label{sec:refine4}
+
+Use an affine approximation \(\mathcal L\) to the proposed capacity
+surface, with \(a=V_w=1+p,\ b=V_c=1+h\) and \(ph>1\). The target for
+\(P(c,w,r)\) is \(\mathcal L(c,w)-\lambda r\), \(1/h\le\lambda\le p\).
+Write
+\[
+       D=1+\lambda,\qquad F=a\lambda/D,\qquad K=2b\lambda/D,
+       \qquad j_*=1-D/a .
+\]
+Here \(D\) denotes the allowance for a local search. The physical
+diameter plays no role in this section. All losses are measured in
+units of \(r\). Start with a first sample of \(n^r\) vertices.
+It contributes \(r\) to the capacity exponent of every subsequent
+term. Thus the desired loss of \(\lambda r\) permits a loss of
+\(Dr=(1+\lambda)r\) before this contribution.
+
+For example, a group at rate \(v\) uses the scan
+\(D_{2vr}(c,w,(1-v)r)\) of~\eqref{eq:drule}. With \(n^{yr}\)
+pilots the two losses in that minimum are
+\[
+               \lambda y,\qquad a(1-v)+2bv-y.
+\]
+Setting them equal gives \(y=(a(1-v)+2bv)/D\ge1-v\)
+and a common loss of \(F+(K-F)v\). Thus a gain \(H_j\) in
+the volume exponent at level \(j\) is sufficient if this line
+is below \(D+H_j\) throughout \(0\le v\le z_j\).
+A central search costs \(a(1-z_j+Y_j)\) in these units.
+The following two tests will allow us to make the first sample
+slightly smaller and to increase the loss parameter of recursive
+calls within scans.
+
+For the original hierarchy the three sufficient inequalities are
+\begin{equation}
+       F<D,\qquad F+(K-F)j_*/2<D,\qquad K<D+2-j_* .                  \label{eq:refine2}
+\end{equation}
+For the refinement rule it suffices to have
+\begin{equation}
+   F+(K-F)v<D\quad(v_c\le v\le1),\qquad
+   (a+2b-D)v_c<D/\lambda,\qquad a+2b>D.                            \label{eq:refine3}
+\end{equation}
+Indeed the first comparison in~\eqref{eq:refine3} pays for the final
+eligible scans just as in the hierarchy. For each unrestricted scan the
+three terms of~\eqref{eq:refine1} must have losses strictly below \(D\)
+before the gain of the first sample. For the first term use
+\(\gamma=\gamma_0 r\) with \(b\gamma_0<D\). Use \(q'=tr\) where \(t\) is
+just below \(D/\lambda\). The second term then has loss \(\lambda t<D\).
+For the last term take the root given the first profiles on reduced
+resources \(c'=c-2v'r,\ w'=w-v'r\) with batch size exponent \((1-v)r\).
+Giving it first profiles of size exponent \(tr\) improves the capacity
+furnished by its nonpilot branches by at least \((t-1+v)r\) from
+Section~\ref{sec:refine1}. Thus its loss is at most
+\[
+       (2b+a)v'+D(1-v)-t .
+\]
+At \(v'=v\) this is strictly less than \(D\) by~\eqref{eq:refine3} for
+\(0\le v\le v_c\), with \(t>1\) chosen sufficiently close to
+\(D/\lambda\). Choose \(\xi\) sufficiently small to keep strict slack
+for \(v'-v\le\xi\). This proves the claim.
+
+\subsubsection{Choosing the levels for the first test}
+
+Assume~\eqref{eq:refine2}. Define \(T(v)=F+(K-F)v-D\). It is negative at
+\(0\) and \(j_*/2\), and \(T(1)<2-j_*\). If \(T(1)<0\) use just
+\(z_0=1\). Otherwise the first zero \(v_0\) is strictly larger than
+\(j_*/2\). Choose \(z_0\) between \(j_*/2\) and \(v_0\), sufficiently
+close to the latter. Then
+\[
+     T(v)<0\quad(0\le v\le z_0),\qquad
+     T(v)<2v-j_*\quad(z_0\le v\le1)
+\]
+by affinity and the endpoint margins. Take a sufficiently fine
+\emph{finite} increasing sequence \(z_0,\ldots,z_J=1\). For a small
+common positive \(\omega\), set
+\[
+       Y_j=z_j-j_*-\omega,\qquad b_j=z_j-\omega,\qquad
+       H_{j+1}=2z_j-j_*-2\omega .
+\]
+The gains strictly increase from zero. All \(b_j\) lie strictly between
+zero and \(z_j\). By the strict margins on the compact intervals,
+\[
+  F<D+H_j,\qquad F+(K-F)v<D+H_j\quad(0\le v\le z_j),\qquad
+  a(1-z_j+Y_j)<D\quad(j<J).
+\]
+The first two comparisons also hold at \(j=J\). We can take \(\omega\)
+small enough that \(0<1-z_j+Y_j<1\) and \(1+Y_j>0\). The case \(T(1)=0\)
+is covered by taking \(z_0<1\). All choices have strictly positive
+slack.
+
+
+\subsubsection{Derivative region}
+
+Take
+\begin{equation}\label{eq:refine4}
+ f(p)=
+ \begin{cases}
+  1+p/2+3/(2p)&0<p\le1,\\
+  4-p&1\le p\le3,\\
+  1/(p-2)&p\ge3 .
+ \end{cases}
+\end{equation}
+The values and derivatives agree at both joins, with derivative \(-1\).
+Thus \(f\) is convex and decreasing. We prove that \(1/p<h<f(p)\)
+suffices for every \(\lambda\in[1/h,p]\).
+
+\para{Small slopes, \(0<p\le1\)}
+Here \(F\le p,\ D-F=1-\lambda(p-\lambda)/D\ge 1-p^2/4\ge3/4\). Also
+\(K-F<3\) since at \(h=f(p)\) we have \(2b-a=3(1+p)/p\), and \(j_*/2\le
+1/4\). This gives the first two inequalities in~\eqref{eq:refine2}. For
+the third, increase \(h\) to \(f(p)\), making \(K\) larger. At this
+value the derivative of \(K-D-2+j_*\) in \(\lambda\) is
+\[
+      2b/(1+\lambda)^2-1-1/a
+      \ \ge\ (p+3)/(p(p+1))-1-1/a \ >\ 0 .
+\]
+At \(\lambda=p\) the expression is zero since \(K=p+3,\ j_*=0\).
+Decreasing \(h\) gives the strict inequality everywhere on the required
+interval.
+
+\para{Intermediate slopes, \(1\le p\le3\)}
+For~\eqref{eq:refine2},
+\[
+ D(D-F)=(\lambda-1)^2+(3-p)\lambda,\qquad
+ D(K-F)<3(3-p)\lambda.
+\]
+If \(p=3\), then \(\lambda\ge1/h>1\). Also \(j_*<2/3\), since
+\(p-2<3\lambda\) follows from \(\lambda>1/(4-p)\). This proves the first
+two strict comparisons. For the third it suffices to verify the weak
+inequality with \(h=4-p\). With \(a=1+p\le4\), multiply \(D+2-j_*-K\) by
+\(aD\) at this larger \(h\), and write \(y=p-\lambda\ge0\). The result
+is
+\[
+         3a(a-2)^2+a(9-4a)y+(a+1)y^2 .
+\]
+It is nonnegative for \(1\le a\le9/4\). For \(9/4\le a\le4\) its
+discriminant is negative because
+\[
+     12(a+1)(a-2)^2-a(4a-9)^2=-4a^3+36a^2-81a+48>0
+\]
+by positivity at \(9/4\) and positive derivative on this interval.
+
+\para{Large slopes, \(p\ge3\)}
+Now \(\lambda>p-2\ge1\). Use~\eqref{eq:refine3} with
+\(v_c=1/(\lambda+2)\). As \(a\ge4>2b\), the largest left side in its
+first comparison occurs at \(v_c\). The function
+\[
+       (1+p)(\lambda+1)+2+2/(p-2)
+\]
+is increasing in \(p\ge3\) at this fixed \(\lambda>1\), since its
+derivative is at least \(\lambda-1\). At \(p=\lambda+2\) it equals
+\((\lambda+2)D^2/\lambda\). Therefore
+\[
+   F+(K-F)v_c
+     =\frac{\lambda}{D}\frac{a(\lambda+1)+2b}{\lambda+2}<D .
+\]
+For the second comparison, \(p+3+2/(p-2)\) is convex on \([3,\lambda+2]\), so
+\[
+       a+2b\le\max\{8,\lambda+5+2/\lambda\}
+           <2\lambda+4+2/\lambda=D+D(\lambda+2)/\lambda .
+\]
+The strict inequalities follow from \(\lambda>1\). Finally \(a+2b>D\)
+follows from \(a\ge D\). This proves all the required comparisons.
+
+\subsection{The limiting capacity}
+
+For \(0<\delta<1\) let \(f_\delta(p)=(1-\delta)f(p)+\delta/p\). This
+function is strictly convex. Everywhere \(1<p f_\delta(p)<p f(p)\le4\),
+as is seen separately on each branch of~\eqref{eq:refine4}. The
+preceding calculations therefore apply at every \(h=f_\delta(p)\).
+
+Use the limiting capacity
+\begin{equation}
+ V_*(c,w)=c+w+\inf_{p>0}\{p w+c f(p)\}.                            \label{eq:hier10}
+\end{equation}
+Replace \(f\) by \(f_\delta\) in the actual induction and denote the
+result by \(V\). Since \(f_\delta\ge(1-\delta)f\), one has
+\((1-\delta)V_*\le V\le V_*\). Both are between \(S_0=c+w+2\sqrt{cw}\)
+and \(c+w+4\sqrt{cw}\) by the product bounds above. The strictly convex
+objective for \(V\) has a unique minimizer in the positive quadrant. It
+varies continuously by uniqueness and compactness of the possible
+minimizers on any compact interior rectangle. Comparing the two nearby
+minima by evaluating at either optimizer shows
+\(V_w=1+p,\ V_c=1+f_\delta(p)\), continuously, including when the
+optimizer is a join. Thus on any such compact set the affine expansion
+at distance \(O(r)\) has uniform error \(o(r)\).
+
+
+\subsection{Implementing the finite induction}
+
+Fix the affine approximation \(\mathcal L\) at one point of
+strict improvement. For a batch exponent \(r\) on nearby resources
+\(c',w'\), use the target \(\mathcal L(c',w')-\lambda r\).
+At first let \(q=r\) in~\eqref{eq:hier1}. At every width \(v\)
+use the balanced sample exponent \(yr\) from
+Section~\ref{sec:refine4}. The local tests on all \(R\) indices
+are the case \(v=0\). For a refined group use the three costs
+in~\eqref{eq:refine1}. The strict comparisons just proved
+leave positive slack in each case.
+
+At that point construct a pair of offline algorithms at loss parameter
+\(\lambda\), one with its pilot computation and one given an enlarged
+sample. On every root size exponent \(r'\) in the construction the first
+sample would have exponent \(q_0=(1-\epsilon_1)r'\), for a sufficiently
+small fixed \(\epsilon_1>0\). The offline target at resources \(c',w'\)
+is \(\mathcal L(c',w')-\lambda r'\). The target given the increased
+sample exponent \(q''\ge q_0\) is
+\begin{equation}
+               \mathcal L(c',w')-\lambda r'+q''-q_0 .               \label{eq:refine5}
+\end{equation}
+Only enlarged samples of bounded multiples of the initial small exponent
+will be needed. Here~\eqref{eq:refine5} concerns the algorithm after
+supplying the sample and profiles, so it does not charge the original
+preparatory term.
+
+At any given \(\lambda\) in \([1/h,p]\), choose a finite pattern
+for~\eqref{eq:refine2} or~\eqref{eq:refine3}, with all comparisons
+strict. The patterns work in open neighborhoods by strict slack and
+compactness of the width ranges. Use a finite subcover and extend the
+interval a little to \([L,p+\delta_1]\), where \(0<L<1/h\). In balancing
+the final eligible or local test scans clamp their pilot exponents below
+by their list exponents as needed. For~\eqref{eq:refine3}, keep \(t>1\),
+\(v_c<1\) and \(\xi>0\) fixed on an appropriate neighborhood.
+
+Every ordinary \(P\) child of a scan, \emph{and the child given the
+first profiles in~\eqref{eq:refine1}}, may now use loss parameter
+\(\lambda+\kappa\) with a common small \(\kappa>0\). For that
+child,~\eqref{eq:refine5} with \(q''=tr\), \(r'=(1-v)r\) still gains at
+least \((t-1+v)r\). Changing the current first sample from \(r\) to
+\((1-\epsilon_1)r\) preserves all strict margins if \(\epsilon_1\) is
+sufficiently small. These statements include all the side conditions
+from the hierarchy for negative auxiliary exponents. With an enlarged
+first sample the gain in Section~\ref{sec:refine1} applies verbatim,
+giving~\eqref{eq:refine5} by the same nonpreparatory calls.
+
+For \(\lambda\ge p+\delta_1\), solve the active sets separately at the
+reduced word exponent \(w'-r'\) after the first profiles. More
+precisely, the stopping construction uses
+\[
+  P(c',w',r')\ge \min\{P(c',w',q),\ q+S(c',w'-r')\}.
+\]
+Apply the first profiles and the bands in Section~\ref{sec:hier2}. In
+each active set \(A_i\) use an independent single-stream procedure with
+this reduced word exponent. The active volume bound gives the gain
+\(q\). After the last good pilot offer, each band run lies in that
+active set. The price-bucket and pass proof for central portions applies
+unchanged. The input batch can thus be handled with no other resource
+term.
+
+The affine loss after the normal first-sample gain is
+\(a-1+\epsilon_1=p+\epsilon_1\). Choose \(0<\epsilon_1<\delta_1/2\).
+This also proves~\eqref{eq:refine5} at these terminal loss parameters,
+without any increase of the loss parameter. No pilot recursion is needed
+for a call given the first profiles.
+
+For an ordinary \(P\) root with size exponent \(r\), obtain the first
+profiles by an ordinary \(P\) call of size exponent
+\(r_1=(1-\epsilon_1)r\), retaining the initial target \(\mathcal
+L-\lambda r\) down this decreasing list. Repeat until \(ar_i<Lr/2\),
+then solve that final batch by separate single-stream calls with word
+exponent \(w'-r_i\). Each intervening nonpreparatory part at exponent
+\(r_i\) reaches the stronger local target \(\mathcal L-\lambda r_i\).
+The root given the first profiles used in~\eqref{eq:refine1} is always
+built by the nonpreparatory algorithm of~\eqref{eq:refine5} for its
+specified size, even if that size is small. Thus there is a bounded
+number of size decreases between loss-parameter increases and a bounded
+total number of increases. All exponent multipliers of the current size
+are bounded above and separated from zero. For~\eqref{eq:refine1} this
+uses \(1-v\ge1-v_c>0\) and \(t>1\).
+
+The single-stream calls remaining at this point are terminal in this
+finite affine construction. Every one reduces the sum \(c+w\) by at
+least a fixed positive multiple of the starting batch exponent. The new
+cover term does so by \(\gamma_0r\). A child given the first profiles
+may have reduced resources already, and still eventually uses one of the
+decreasing single-stream calls. For the earlier scans this follows from
+\(1-v+2v\ge1\), for the central calls from \(1-z_j+Y_j>0\), and for the
+final separate calls from the positive lower bound on the size
+multipliers. At the root use the single-service rule with \(u=u_0r\) for
+\(L<u_0<1/h\), giving strict margins \((u_0-L)r,\ (1-hu_0)r\).
+
+\para{Uniform error and termination}
+Let the requested loss in Theorem~\ref{thm:capacity} be
+\(\sigma_*>0\). On a fixed bounded resource rectangle choose
+\(\delta\) so that \(V_*-V\le \sigma_*/2\). Put
+\(\sigma=\sigma_*/2\). We prove the target \(V-\sigma\).
+Where \(V-S_0\le\sigma/2\), Proposition~\ref{prop:grid} with
+loss \(\sigma/2\) supplies this target. The closure of the region
+still needing improvement is compact and avoids the axes. There
+\[
+        V-\sigma\ge S_0-(V-S_0)\ge c+w>0.
+\]
+The second inequality uses \(V\le c+w+4\sqrt{cw}\).
+
+By compactness choose finitely many of the local constructions
+above. The positive margins, the lower bound on the decrease of
+\(c+w\) per unit \(r\), and the upper and lower bounds on all
+ratios of descendant batch exponents to \(r\) can be made
+uniform. In particular, there are constants \(C_0,c_0>0\)
+such that every terminal single-stream call in one construction
+has resources \(c',w'\) with
+\[
+    |c'-c|+|w'-w|\le C_0r,\qquad c'+w'\le c+w-c_0r.
+\]
+Choose one sufficiently small constant \(r>0\) for all these
+constructions. All budgets and sample constraints then hold,
+including those in~\eqref{eq:refine1}. The uniform \(o(r)\)
+error in replacing \(V(c',w')\) by \(\mathcal L(c',w')\)
+is smaller than half the available strict margin in each
+comparison. The available capacity exponents exceed the required
+sample exponents since the former are bounded away from zero and
+the latter are \(O(r)\).
+
+Now choose the visit exponent \(\beta\) in
+Section~\ref{sec:hier4} smaller than every positive product of
+a descendant batch exponent and its slack \(z_j-b_j\) at a
+nonfinal level. This is possible by the uniform lower bounds.
+Only then choose the number of metric scales and accuracies.
+A sufficiently fine rational mesh preserves the inequalities,
+rounding sample exponents up when a list size requires it.
+
+Induct on \(\ceil{(c+w)/(c_0r)}\). The terminal single-stream
+calls just described are available by induction at capacity exponent
+\(V(c',w')-\sigma\). Every operation on capacity exponents along
+a branch adds a known gain or takes a minimum. A common loss
+\(\sigma\) at the leaves therefore costs at most \(\sigma\) at
+the root, irrespective of the number of calls. The strict
+margins absorb the affine errors. This gives \(V(c,w)-\sigma\).
+Each local construction has bounded depth, as does the induction.
+Consequently all pilot profiles require only finitely many
+families of tolerances with inverse-polylogarithmic accuracies.
+This proves the target for \(V_*\).
+
+To identify~\eqref{eq:hier10} with~\eqref{eq:curve} in the positive
+quadrant, minimize the convex objective. For \(c<w\) the minimizer is
+\(p=\sqrt{3c/(2w+c)}\). At \(c=w\) all \(1\le p\le3\) minimize. For
+\(c>w\) take \(p=2+\sqrt{c/w}\). On the axes take the infimum. This
+completes the proof of Theorem~\ref{thm:capacity}.
+
+\begin{corollary}[Stronger exact tables]\label{cor:strongexact}
+In Proposition~\ref{prop:exact} one may take
+\[
+                T=n^{a+V_*(c,w-a)-\sigma}.
+\]
+\end{corollary}
+\begin{proof}
+Repeat the halving construction of Section~\ref{sec:many} with
+Theorem~\ref{thm:capacity} in~\eqref{eq:manyquery} and for \(j=1\).
+By~\eqref{eq:hier10}, increasing the second argument of \(V_*\)
+by \(x\ge0\) increases its value by at least \(x\). Thus, for
+\(v=\log_n j\le a\),
+\[
+         v+V_*(c,w-v)\ \ge\ a+V_*(c,w-a).
+\]
+The sample size \(Q\ge j/2\) supplies the factor \(n^v/2\).
+At \(j=1\) the same inequality applies with \(v=0\) and no sample.
+The constant factor disappears in the word bound. All changes of
+potential use only exact distances in the original graph.
+This proves the second assertion of Theorem~\ref{thm:virtual}
+and completes the proof of Theorem~\ref{thm:main}.
+\end{proof}
+
+
+\begin{thebibliography}{99}
+\bibitem{Ancona}
+B. Ancona. Distributed directed diameter approximation.
+Manuscript, 2026.
+
+\bibitem{ABPGS}
+V. Ashvinkumar, A. Bernstein, M. Probst Gutenberg and T. Saranurak.
+\href{https://doi.org/10.4230/LIPIcs.ICALP.2026.15}{Parallel
+reachability and shortest paths on non-sparse digraphs: Near-linear
+work and sub-square-root depth}. \emph{ICALP 2026}, Article 15.
+
+\bibitem{CKR}
+G. C\u{a}linescu, H. Karloff and Y. Rabani.
+\href{https://doi.org/10.1137/S0097539701395978}{Approximation
+algorithms for the 0-extension problem}.
+\emph{SIAM Journal on Computing} 34(2), 358--372, 2005.
+
+\bibitem{CF}
+N. Cao and J. T. Fineman.
+\href{https://doi.org/10.1137/1.9781611977554.ch166}{Parallel exact
+shortest paths in almost linear work and square root depth}.
+\emph{SODA 2023}, 4354--4372.
+\href{https://nairenc.github.io/nairenc_files/parallelexactsspsqrt.pdf}{Author's copy}.
+
+\bibitem{CFR}
+N. Cao, J. T. Fineman and K. Russell.
+\href{https://doi.org/10.1145/3357713.3384270}{Efficient construction of
+directed hopsets and parallel approximate shortest paths}.
+\emph{STOC 2020}, 336--349.
+\href{https://arxiv.org/abs/1912.05506}{Full version}, arXiv:1912.05506.
+
+\bibitem{Fin}
+J. T. Fineman.
+\href{https://doi.org/10.1145/3188745.3188926}{Nearly work-efficient
+parallel algorithm for digraph reachability}. \emph{STOC 2018}, 457--470.
+
+\bibitem{FN}
+S. Forster and D. Nanongkai.
+\href{https://doi.org/10.1109/FOCS.2018.00071}{A faster distributed
+single-source shortest paths algorithm}. \emph{FOCS 2018}, 686--697.
+\href{https://arxiv.org/abs/1711.01364}{Full version}, arXiv:1711.01364.
+
+\bibitem{GH}
+A. V. Goldberg and C. Harrelson.
+\href{https://www.microsoft.com/en-us/research/wp-content/uploads/2004/07/tr-2004-24.pdf}{Computing
+the shortest path: A* search meets graph theory}.
+\emph{SODA 2005}, 156--165.
+
+\bibitem{HLMT}
+G. Hoppenworth, G. Z. Li, S. Mahabadi and J. Tarnawski.
+\href{https://arxiv.org/abs/2611.05061}{Semi-streaming reachability
+and shortest paths in \(n^{1/3+o(1)}\) passes}.
+arXiv:2611.05061, 2026.
+
+\bibitem{JLS}
+A. Jambulapati, Y. P. Liu and A. Sidford.
+\href{https://doi.org/10.1109/FOCS.2019.00098}{Parallel reachability
+in almost linear work and square root depth}.
+\emph{FOCS 2019}, 1664--1686.
+\href{https://arxiv.org/abs/1905.08841}{Full version}, arXiv:1905.08841.
+
+\bibitem{KS}
+P. N. Klein and S. Subramanian.
+\href{https://doi.org/10.1006/jagm.1997.0888}{A randomized parallel
+algorithm for single-source shortest paths}.
+\emph{Journal of Algorithms} 25(2), 205--220, 1997.
+
+\bibitem{LPP}
+C. Lenzen, B. Patt-Shamir and D. Peleg.
+\href{https://doi.org/10.1007/s00446-018-0326-6}{Distributed
+distance computation and routing with small messages}.
+\emph{Distributed Computing} 32, 133--157, 2019.
+
+\bibitem{MR}
+V. Manoharan and V. Ramachandran.
+\href{https://doi.org/10.1145/3662158.3662801}{Computing minimum
+weight cycle in the CONGEST model}. \emph{PODC 2024}, 182--193.
+\href{https://arxiv.org/abs/2308.08670v3}{Full version},
+\emph{Improved approximation bounds for minimum weight cycle in the
+CONGEST model}, arXiv:2308.08670v3.
+
+\bibitem{MRDSO}
+V. Manoharan and V. Ramachandran.
+\href{https://doi.org/10.1007/978-3-031-91736-3_22}{Distributed
+distance sensitivity oracles}. \emph{SIROCCO 2025}, 366--383.
+\href{https://arxiv.org/abs/2411.13728}{Full version}, arXiv:2411.13728.
+
+\bibitem{MS}
+M. Mendel and C. Schwob.
+\href{https://doi.org/10.4086/cjtcs.2009.002}{Fast C-K-R partitions
+of sparse graphs}. \emph{Chicago Journal of Theoretical Computer
+Science}, Article 2, 2009.
+\href{https://arxiv.org/abs/0809.1902}{Full version}, arXiv:0809.1902.
+
+\bibitem{MPX}
+G. L. Miller, R. Peng and S. C. Xu.
+\href{https://doi.org/10.1145/2486159.2486180}{Parallel graph
+decompositions using random shifts}. \emph{SPAA 2013}, 196--203.
+
+\bibitem{Nan}
+D. Nanongkai.
+\href{https://doi.org/10.1145/2591796.2591850}{Distributed
+approximation algorithms for weighted shortest paths}.
+\emph{STOC 2014}, 565--573.
+
+\bibitem{RHM}
+V. Rozho\v n, B. Haeupler, A. Martinsson, C. Grunau and G. Zuzic.
+\href{https://doi.org/10.1145/3564246.3585235}{Parallel breadth-first
+search and exact shortest paths and stronger notions for approximate
+distances}. \emph{STOC 2023}, 321--334.
+\href{https://arxiv.org/abs/2210.16351}{Full version}, arXiv:2210.16351.
+
+\bibitem{Senge}
+S. Senge.
+\href{https://arxiv.org/abs/2611.02256}{Exact shortest paths and
+maximum flow in planar networks in the CONGEST model}.
+arXiv:2611.02256, 2026.
+
+\bibitem{UY}
+J. D. Ullman and M. Yannakakis.
+\href{https://doi.org/10.1137/0220006}{High-probability parallel
+transitive-closure algorithms}. \emph{SIAM Journal on Computing}
+20(1), 100--125, 1991.
+\end{thebibliography}
+\end{document}

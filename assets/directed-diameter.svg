@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 112">
+  <title>Directed traversal between two binary trees</title>
+  <defs>
+    <g id="tree" fill="white" stroke="#6399a2" stroke-width="1.65" stroke-linejoin="round">
+      <path fill="none" d="M14 14 34 20 14 26M14 38 34 44 14 50M14 62 34 68 14 74M14 86 34 92 14 98M34 20 54 32 34 44M34 68 54 80 34 92M54 32 74 56 54 80"/>
+      <circle cx="14" cy="14" r="3"/><circle cx="14" cy="26" r="3"/>
+      <circle cx="14" cy="38" r="3"/><circle cx="14" cy="50" r="3"/>
+      <circle cx="14" cy="62" r="3"/><circle cx="14" cy="74" r="3"/>
+      <circle cx="14" cy="86" r="3"/><circle cx="14" cy="98" r="3"/>
+      <circle cx="34" cy="20" r="3.4"/><circle cx="34" cy="44" r="3.4"/>
+      <circle cx="34" cy="68" r="3.4"/><circle cx="34" cy="92" r="3.4"/>
+      <circle cx="54" cy="32" r="3.7"/><circle cx="54" cy="80" r="3.7"/>
+    </g>
+    <g id="route" fill="#076b78">
+      <path d="M14 14 34 20 54 32 74 56" fill="none" stroke="#076b78" stroke-width="2.8"/>
+      <circle cx="14" cy="14" r="4.3"/><circle cx="34" cy="20" r="4.3"/>
+      <circle cx="54" cy="32" r="4.5"/><circle cx="74" cy="56" r="4.8"/>
+    </g>
+  </defs>
+  <rect width="180" height="112" fill="#eaf6f7"/>
+  <use href="#tree"/>
+  <use href="#tree" transform="translate(180 0) scale(-1 1)"/>
+  <path d="M74 56H106" stroke="#076b78" stroke-width="2.8"/>
+  <path d="m87 50 10 6-10 6z" fill="#076b78"/>
+  <use href="#route"/>
+  <use href="#route" transform="rotate(180 90 56)"/>
+</svg>
