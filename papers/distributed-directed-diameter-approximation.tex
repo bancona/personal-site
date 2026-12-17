@@ -116,6 +116,9 @@ gives every vertex its distance from each source in
 CONGEST rounds with high probability. We use this algorithm on
 the input, its reversal and auxiliary graphs simulated in the
 input network.
+For the batch sizes used here, the companion paper~\cite[Theorem~1]{AnconaSSSP}
+comes within a factor of \(N^{1/26+o(1)}\) of this round bound,
+lending support to the hypothesis.
 
 The dependence on \(k\) matches, up to logarithmic factors, the
 \(\Omega(\sqrt{Nk}/\log N+D')\) lower bound of Manoharan and
@@ -2594,6 +2597,11 @@ N. Alon, A. Moitra and B. Sudakov.
 decomposable into large induced matchings and their applications}.
 \emph{Journal of the European Mathematical Society} 15(5),
 1575--1596, 2013.
+
+\bibitem{AnconaSSSP}
+B. Ancona.
+\href{https://bertieancona.com/papers/toward-optimal-distributed-directed-shortest-paths.pdf}{Toward
+optimal distributed directed shortest paths}. Manuscript, 2026.
 
 \bibitem{Ancona}
 B. Ancona, K. Censor-Hillel, M. Dalirrooyfard, Y. Efron and
